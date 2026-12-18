@@ -41,6 +41,8 @@ The admin and companion share a temporary database. Stop the demo with Ctrl+C to
 
 Follow the floor arrows to the stair halls. Both the arcade and console house have three floors. Doors open as you approach. Outside, watch a pedestrian wait on the curb and cross when the walking figure lights up. Cars and buses leave the crosswalk clear. You can still cross freely.
 
+To try the snow in the browser demo, append `?season=winter&weather=snow` to the page address and head outside. Both players and pedestrians leave footprints. Cars and buses press tracks into the snow, and fresh snow gradually fills them in.
+
 ![A bus waits at a light as a pedestrian crosses Maple Street](docs/crossing.webp)
 
 ## Build a cabinet

@@ -19,7 +19,7 @@
     const speed=1.1+(index%4)*.16,walk=dist/speed,leg=walk+1.7;
     const t=(time+index*7.73)%(leg*2),back=t>=leg,along=Math.min(1,(t%leg)/walk);
     const f=back?1-along:along;
-    return {x:x+(u-x)*f,y:y+(v-y)*f,moving:along<1,
+    return {x:x+(u-x)*f,y:y+(v-y)*f,moving:along<1,trailKey:route,
       facing:x===u?(back?'ne':'sw'):(back?'nw':'se'),index};
   }
   const outfits=new Map();

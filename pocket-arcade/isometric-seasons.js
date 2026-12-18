@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const tau=Math.PI*2;
+  const snowKit=typeof module==='object'&&module.exports?require('./isometric-snow.js'):root.ArcadeSnow;
   const models={"frostpine":[0.78,0.78,4.88,3.68],
     "festivefir":[1.8,1.8,5.77,4.65],
     "snowpal":[1.61,1.21,2.33,2.94],
@@ -45,7 +46,8 @@
   }
   function create({g,world,day,project,getScale,plane,glow}){
     let state=conditions(),palette=palettes[state.season],time=0,still=false;
-    const tracks=[],feet=[null,null];
+    const snowpack=snowKit.create({g,project,getScale});
+    const covered=()=>state.weather==='snow'||(state.season==='winter'&&state.weather!=='rain');
     const {cos,sin}=Math;
     const width=()=>g.canvas.clientWidth,height=()=>g.canvas.clientHeight;
     const wrap=(x,m)=>x-m*Math.floor(x/m);
@@ -53,26 +55,12 @@
     function update(settings){
       const next=conditions(settings);
       if(state.season===next.season&&state.weather===next.weather)return;
-      state=next;palette=palettes[state.season];tracks.length=0;feet.fill(null);
+      state=next;palette=palettes[state.season];
+      if(!covered())snowpack.reset();
     }
     function tick(now,reduced){
       still=reduced;time=reduced?0:now;
-      if(world.area!=='street'||reduced||state.season!=='winter'){
-        if(tracks.length||feet[0]){tracks.length=0;feet.fill(null);}
-        return;
-      }
-      while(tracks.length&&now-tracks[0].t>8)tracks.shift();
-      if(!world.together) feet[1]=null;
-      for(const [i,p] of world.visitors.entries()){
-        const a=feet[i];
-        if(!a){feet[i]={x:p.x,y:p.y,side:1};continue;}
-        const u=p.x-a.x,v=p.y-a.y,d=Math.hypot(u,v);
-        if(d<.41)continue;
-        if(d<1.4&&p.moving){
-          tracks.push({x:p.x-u-v/d*a.side*.108,y:p.y-v+u/d*a.side*.108,angle:Math.atan2(v,u),t:now});
-        }
-        feet[i]={x:p.x,y:p.y,side:-a.side};
-      }
+      snowpack.tick(now,world.area==='street',covered(),state.weather==='snow',reduced);
     }
     function oval(x,y,a,b,c,angle=0){
       g.beginPath();g.ellipse(x,y,a,b,angle,0,tau);g.fillStyle=c;g.fill();
@@ -112,10 +100,6 @@
           oval(x+.23,y+.42,.98,.51,'#6588b75e');
           for(let i=-2;i<=2;i++)oval(x+.26+i*.12,y+.51-i*.16,.36,.024,'#d8f3ff66',.67);
         }
-      }
-      for(const p of tracks){
-        g.globalAlpha=Math.max(0,.46*(1-(time-p.t)/8));
-        oval(p.x,p.y,.129,.069,'#20364c',p.angle);
       }
       g.restore();
     }
@@ -211,6 +195,7 @@
     // Ripples are painted before actors. Unlike the falling drops, these
     // follow the ground when the camera moves.
     function precipitation(){
+      snowpack.spray();
       const w=width(),h=height(),s=getScale();
       if(s<9||state.weather!=='rain')return;
       const [ox,oy]=project(0,0);
@@ -238,16 +223,17 @@
         g.fillStyle=shade;g.fillRect(0,0,w,h);
       }
       if(still){g.restore();return;}
+      if(snow){snowpack.snowfall();g.restore();return;}
       const [ox,oy]=project(0,0);
       const area=Math.min(1.7,w*h/1350000);
-      const count=area*(rain?217:snow?144:wind?48:bugs?17:season==='spring'||season==='fall'?9:0);
+      const count=area*(rain?217:wind?48:bugs?17:season==='spring'||season==='fall'?9:0);
       const colors=season==='fall'?['#ffd34d','#ed7534','#ffaf46','#cf4825']:
         season==='spring'?['#ffb9d4','#fff2e4','#ffddea']:['#add673','#78b858','#e4dc8f'];
       for(let i=0;i<count;i++){
         const seed=i*1.314716+2,depth=.51+wrap(seed,1)*.67,t=time*(.78+wrap(i*2.634,1)*.41);
         const drift=wind?3.37:rain?-3.8:.62;
-        const speed=bugs?-.39:rain?17.9:snow?1.16:.71;
-        const dx=rain?0:.42*sin(t*1.35+seed),dy=rain||snow?0:.45*cos(t*2.37+seed);
+        const speed=bugs?-.39:rain?17.9:.71;
+        const dx=rain?0:.42*sin(t*1.35+seed),dy=rain?0:.45*cos(t*2.37+seed);
         const x=wrap(ox*depth+(seed*9.17+t*drift+dx)*s*depth,w+48)-24;
         const y=wrap(oy*depth+(seed*5.155+t*speed+dy)*s*depth,h+60)-30;
         const size=Math.min(60,s)*depth;
@@ -255,7 +241,7 @@
         if(rain){
           g.strokeStyle='#caeaff';g.lineWidth=Math.max(.85,size*.026);
           g.beginPath();g.moveTo(x,y);g.lineTo(x-.104*size,y+.48*size);g.stroke();
-        }else if(snow||season==='winter'){
+        }else if(season==='winter'){
           const r=Math.max(.76,size*.05);
           oval(x,y,r,r,'#f9fdff');
         }else if(bugs){
@@ -268,6 +254,7 @@
       g.restore();
     }
     return {update,tick,floor,model,decorate,displays,precipitation,finish,
+      follow:snowpack.follow,cover(mask){if(covered())snowpack.ground(mask);},get covered(){return covered();},
       get state(){return state;},get palette(){return palette;},get winter(){return state.season==='winter';}};
   }
   const api={create,conditions,tree,models};

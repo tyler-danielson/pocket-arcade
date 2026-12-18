@@ -491,39 +491,6 @@
       for(const x of roadX)road(32,x,roadY.map(y=>y-4.75));
       g.restore();
       curbDetails();
-      for(const {x} of shops)glow(x,.7,3.6,'#ff9661');
-      for(const {x,destination,alongX=true,key} of world.doors){
-        if(key&&destination==='arcade')continue; // Draw branch mats over the boardwalk planks below.
-        const venue=venues[destination];
-        if(venue){
-          const y=venue.step.y;
-          if(!alongX){
-            glow(x+.68,y,1.25,venue.color);
-            rect(x+.62,y-.93,.82,1.86,'#14152cbb');
-            for(const v of [-.41,.41])arrow(x+1.022,y+v,pi,venue.color);
-            continue;
-          }
-          glow(x,y+.68,1.25,venue.color);
-          rect(x-.93,y+.62,1.86,.82,'#14152cbb');
-          for(const v of [-.41,.41])arrow(x+v,y+1.022,-pi/2,venue.color);
-          continue;
-        }
-        const home=destination==='home',color=home?gold:mint;
-        glow(x,.5,2.7,color);
-        rect(x-1.35,.88,2.7,1.95,'#171b3baf');
-        for(const y of [1.26,1.71])arrow(x,y,-pi/2,color);
-        text(home?'HOME':'ARCADE',x,2.38,.42,2.4,color);
-      }
-      for(const x of [3.2,7.5,11.8]){
-        arrow(x+.74,3.93,0,gold);text('HOME',x-.32,3.93,.35,1.5,'#fff1cf');
-      }
-      arrow(6.5,5.55,pi,mint);text('ARCADE',7.8,5.55,.36,1.75,mint);
-      for(const [x,label] of [[-19,'WILLOW PARK'],[7.5,'CLOCK SQUARE'],[34,'LANTERN MARKET']]){
-        for(const [y,title] of [[9.18,label],[28.1,x<0?'LIGHTHOUSE':x===34?'BEACH COURT':'BOARDWALK']]){
-          text(title,x,y,.54,5.3,'#b5c6e1');
-          for(const side of [-1,1])arrow(x+side*3.15,y,pi/2,'#b5c6e1');
-        }
-      }
       // Pond, stepping stones and reflections.
       rect(-20.5,10.25,3,13.2,'#b18372');
       rect(-25.15,12.85,12.3,7.3,'#83aea0');rect(-25,13,12,7,'#156484');
@@ -559,6 +526,46 @@
       rect(28.3,30.1,12.4,7.3,'#f9cca4');rect(28.4,30.2,12.2,7.1,'#32787e');
       rect(32.64,30.2,3.72,3.8,'#efb58c');rect(32.75,30.2,3.5,3.69,'#b55656');
       circle(34.5,33.92,1.34,'#f9cca4',.09);
+    }
+    function markings(){
+      for(const {x} of shops)glow(x,.7,3.6,'#ff9661');
+      for(const {x,destination,alongX=true,key} of world.doors){
+        if(key&&destination==='arcade')continue; // Draw branch mats over the boardwalk planks below.
+        const venue=venues[destination];
+        if(venue){
+          const y=venue.step.y;
+          if(!alongX){
+            glow(x+.68,y,1.25,venue.color);
+            rect(x+.62,y-.93,.82,1.86,'#14152cbb');
+            for(const v of [-.41,.41])arrow(x+1.022,y+v,pi,venue.color);
+            continue;
+          }
+          glow(x,y+.68,1.25,venue.color);
+          rect(x-.93,y+.62,1.86,.82,'#14152cbb');
+          for(const v of [-.41,.41])arrow(x+v,y+1.022,-pi/2,venue.color);
+          continue;
+        }
+        const home=destination==='home',color=home?gold:mint;
+        glow(x,.5,2.7,color);
+        rect(x-1.35,.88,2.7,1.95,'#171b3baf');
+        for(const y of [1.26,1.71])arrow(x,y,-pi/2,color);
+        text(home?'HOME':'ARCADE',x,2.38,.42,2.4,color);
+      }
+      if(seasons.covered){
+        for(const x of [3.2,7.5,11.8])rect(x-1.13,3.62,2.27,.62,'#293858bb');
+        rect(6,5.24,2.79,.62,'#293858bb');
+      }
+      for(const x of [3.2,7.5,11.8]){
+        arrow(x+.74,3.93,0,gold);text('HOME',x-.32,3.93,.35,1.5,'#fff1cf');
+      }
+      arrow(6.5,5.55,pi,mint);text('ARCADE',7.8,5.55,.36,1.75,mint);
+      for(const [x,label] of [[-19,'WILLOW PARK'],[7.5,'CLOCK SQUARE'],[34,'LANTERN MARKET']]){
+        for(const [y,title] of [[9.18,label],[28.1,x<0?'LIGHTHOUSE':x===34?'BEACH COURT':'BOARDWALK']]){
+          if(seasons.covered)rect(x-3.64,y-.4,7.28,.8,'#293858bb');
+          text(title,x,y,.54,5.3,'#b5c6e1');
+          for(const side of [-1,1])arrow(x+side*3.15,y,pi/2,'#b5c6e1');
+        }
+      }
       outside.directions();
       for(const {point:{x,y},color,w,id} of branches){
         if(id!=='arcade-boardwalk'){
@@ -632,6 +639,22 @@
       circle(0,0,.387,'#713b30');circle(0,-.04,.36,'#ffcc52');
       circle(0,-.04,.287,'#ad5435');text('★',0,-.033,.424,.48,'#ffffa7');g.restore();
     }
+    function snowMask(x,y,r){
+      // Water stays open. Leave the pond bridge and all three piers walkable.
+      const pond=x-r<-13&&x+r>-25&&y+r>13&&y-r<20;
+      const sea=y+r>39&&y-r<48&&x-r<44&&x+r>-29;
+      const creek=x+r>21&&x-r<44&&y-r<0&&y+r>-100;
+      if(!pond&&!sea&&!creek)return;
+      g.beginPath();g.rect(x-r,y-r,2*r,2*r);
+      if(pond){g.rect(-25,13,4.5,7);g.rect(-17.5,13,4.5,7);}
+      if(sea){
+        let left=-29;
+        for(const pier of piers){g.rect(left,39,pier-2-left,9);left=pier+2;}
+        g.rect(left,39,44-left,9);
+      }
+      if(creek)outside.bareGround();
+      g.clip('evenodd');
+    }
     function draw(actors,curb,drawPlayer){
       for(const person of actors)person.depth=streetDepth(person.item);
       const scene=expansion.view();
@@ -639,20 +662,25 @@
       // Parked vehicles and street furniture in the foreground would poke
       // through the shuttle lane when filming from the opposite curb.
       const scenery=curb===undefined?visible:visible.filter(item=>item.y+item.h/2<=curb);
+      // Sample the same traffic positions that will be painted this frame.
+      // The boarding close-up owns its lane, including the arriving shuttle.
+      let lines;
+      if(curb===undefined){
+        lines=traffic.add(actors,scene,item=>{
+          actors.push({item,depth:streetDepth(item),draw:()=>drawPlayer(item,item.index%2===1,true)});
+        });
+        seasons.follow(actors,lines);
+      }
       plane(0,0,0,'floor',()=>{
         if(scene.core)pavement();
         expansion.ground(scene);
+        seasons.cover(scene.core?snowMask:null);
+        if(scene.core)markings();
         seasons.floor(scenery);
       });
       day?.ground(scene.core?shops:[],scenery,scene.core?branches:[]);
       seasons.precipitation();
-      // The boarding close-up owns its lane, including the arriving shuttle.
-      if(curb===undefined){
-        const lines=traffic.add(actors,scene,item=>{
-          actors.push({item,depth:streetDepth(item),draw:()=>drawPlayer(item,item.index%2===1,true)});
-        });
-        traffic.signs(actors,lines);
-      }
+      if(lines)traffic.signs(actors,lines);
       expansion.signs(actors,scene);
       if(scene.core){
       seasons.displays(actors,sprite,branches,venues);

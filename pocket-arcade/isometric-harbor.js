@@ -735,7 +735,17 @@
       // Draw access paths first, then the connected street network.
       if(visible(16,83,91,71))community();
       oldTown();
-    },directions,water};
+    },directions,water,bareGround(){
+      // Leave the ice rink and stream uncovered, including snow on the bridge.
+      g.moveTo(25.3+3.44,-20.1+oldY);
+      g.ellipse(25.3,-20.1+oldY,3.44,4.55,0,0,tau);
+      for(const [from,to] of [[north,-12],[-10,-oldY]]){
+        g.moveTo(creek(from)-1.46,from+oldY);
+        for(let y=from;y<=to;y++)g.lineTo(creek(y)-1.46,y+oldY);
+        for(let y=to;y>=from;y--)g.lineTo(creek(y)+1.46,y+oldY);
+        g.closePath();
+      }
+    }};
   }
   const api={setup,create,district,sizes,streets,oldY,parkY,roadGap};
   if(typeof module==='object'&&module.exports)module.exports=api;
