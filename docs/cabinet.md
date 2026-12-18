@@ -11,8 +11,13 @@ Start with [the desktop demo](../README.md). It uses a disposable profile store 
 | Batocera agent | The agent on port 8098 applies the current profile, mediates launches and exposes the walkable selector on loopback port 8100. |
 | Raspberry Pi | The access service on port 8088 hosts the web admin, touchscreen panel, profile database and optional card reader. |
 | Companion display | The Pi kiosk opens the local panel. A configured tablet can display game information, controls and maps. |
+| [USB over network](../usb-bridge/) | A Pi next to the controls shares the USB encoders with Batocera or Windows. The Batocera agent reports connected controllers to the panel. |
 
 In a connected session, selecting a game sends its library ID to the agent. The agent checks access before launch. The touchscreen can request a walk or a jump to a game, floor or destination. The walkable demo has no connection to this control path.
+
+## Connect controllers over the network
+
+If your controls are wired to a Pi, follow the [USB/IP setup guide](../usb-bridge/README.md) before mapping inputs in EmulationStation. Choose fixed ports for a permanent cabinet or hub mode if you move your control deck between Pi sockets. On Batocera, run `python3 /userdata/system/usb-free/client.py status` and confirm each encoder appears. The [controller monitor](../arcade-access/arcaccess/controller_status.py) uses this same command to check the imports. Locally plugged controllers need no bridge.
 
 ## Prepare a test machine
 

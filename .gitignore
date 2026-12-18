@@ -55,6 +55,23 @@ id_rsa*
 id_ed25519*
 known_hosts
 
+# USB bridge configuration, SSH discovery, drivers and build output
+usb-bridge/**/arcade.json
+usb-bridge/**/server.json
+usb-bridge/**/settings.xml
+usb-bridge/**/selection.json
+usb-bridge/**/discovery/
+usb-bridge/**/bin/
+usb-bridge/**/obj/
+usb-bridge/**/vendor/
+usb-bridge/**/logs/
+usb-bridge/**/*.ko
+usb-bridge/**/*.deb
+usb-bridge/**/*.exe
+usb-bridge/**/*.dll
+usb-bridge/**/*.pdb
+id_dropbear*
+
 # Personal library and captures
 roms/
 bios/

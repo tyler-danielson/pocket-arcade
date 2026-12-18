@@ -1,0 +1,30 @@
+diff --git a/stub_rx.c b/stub_rx.c
+index 9aa30ef..6a5ea09 100644
+--- a/stub_rx.c
++++ b/stub_rx.c
+@@ -481,6 +481,15 @@ static void stub_recv_cmd_submit(struct stub_device *sdev,
+ 
+ 	if (pipe == -1)
+ 		return;
++	/* The wire protocol permits -1 for non-ISO requests. DWC host
++	 * controllers require zero when allocating their local URB data.
++	 */
++	if (!usb_pipeisoc(pipe)) {
++		if (pdu->u.cmd_submit.number_of_packets)
++			dev_info_once(&udev->dev,
++				"USB Free: normalizing non-ISO packet count to zero\n");
++		pdu->u.cmd_submit.number_of_packets = 0;
++	}
+ 
+ 	/*
+ 	 * Smatch reported the error case where use_sg is true and buf_len is 0.
+diff --git a/stub_main.c b/stub_main.c
+index 79110a6..63c9c9b 100644
+--- a/stub_main.c
++++ b/stub_main.c
+@@ -426,3 +426,5 @@ module_exit(usbip_host_exit);
+ MODULE_AUTHOR(DRIVER_AUTHOR);
+ MODULE_DESCRIPTION(DRIVER_DESC);
+ MODULE_LICENSE("GPL");
++MODULE_INFO(usb_free_compat, "non_iso_packets_v1");
++MODULE_VERSION("usb-free-noniso-1");

@@ -1,0 +1,51 @@
+#!/bin/sh
+# Batocera user service; keep its name free of hyphens.
+ROOT=/userdata/system/usb-free
+PID=/var/run/usb-free-arcade.pid
+
+running() {
+    [ -r "$PID" ] || return 1
+    pid=$(cat "$PID")
+    case "$pid" in ''|*[!0-9]*) return 1;; esac
+    [ -r "/proc/$pid/cmdline" ] || return 1
+    tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$ROOT/client.py"
+}
+
+case "$1" in
+start)
+    running && exit 0
+    mkdir -p "$ROOT/logs"
+    nohup python3 "$ROOT/client.py" run </dev/null >"$ROOT/logs/service.log" 2>&1 &
+    count=0
+    while [ "$count" -lt 10 ]; do
+        sleep 1
+        running && exit 0
+        count=$((count + 1))
+    done
+    echo 'USB Free arcade client did not start' >&2
+    exit 1
+    ;;
+stop)
+    if running; then
+        kill -TERM "$pid"
+        count=0
+        while running && [ "$count" -lt 40 ]; do
+            sleep 1
+            count=$((count + 1))
+        done
+        running && { echo 'USB Free client is still stopping' >&2; exit 1; }
+    else
+        python3 "$ROOT/client.py" detach || exit 1
+    fi
+    ;;
+status)
+    running
+    exit $?
+    ;;
+restart)
+    "$0" stop && "$0" start
+    exit $?
+    ;;
+*) echo "Usage: $0 start|stop|status|restart" >&2; exit 2;;
+esac
+exit 0

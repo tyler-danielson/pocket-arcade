@@ -2,6 +2,8 @@
 
 Walk through a little arcade with a friend, find a cabinet and pick a game. Or head out onto Maple Street, ride the bus across Harbor Town and browse consoles by the TVs at home.
 
+Running a cabinet with the gaming PC in another room? The optional [USB over network bridge](usb-bridge/) lets you plug arcade sticks and buttons into a Raspberry Pi and use them on Batocera or Windows over your LAN.
+
 ![Two players exploring a room of arcade cabinets](docs/arcade.webp)
 
 ## Try it in a browser
@@ -51,11 +53,12 @@ The [cabinet guide](docs/cabinet.md) covers the Batocera launcher, companion dis
 | [arcade-access](arcade-access/) | Web admin, touchscreen interface, permissions, profiles, game library and Batocera agent |
 | [cabinet-companion](cabinet-companion/) | EmulationStation events, marquee service and control maps |
 | [arcade-display](arcade-display/) | Raspberry Pi kiosk, Android companion source and cabinet touch controls |
+| [usb-bridge](usb-bridge/) | USB/IP server for the Pi, automatic Batocera imports, movable controller hub support and Windows manager source |
 
 ## Make it your own
 
 See [the development guide](docs/development.md) to customize the town or cabinet art and run the tests. Bug reports with reproduction steps, a browser version and a screenshot from the demo are welcome. Leave addresses, real profiles, card IDs, logs and backups out of public issues.
 
-This community edition uses fictional locations, new title panels and sample data. Supply your own games and media. The original code is available under the [MIT license](LICENSE). Game names identify compatible titles. Third-party games, logos, trademarks and media are outside that license.
+This community edition uses fictional locations, new title panels and sample data. Supply your own games and media. The original code is available under the [MIT license](LICENSE). The optional [Linux USB/IP compatibility patch](usb-bridge/pi/compat/) retains its upstream [GPL-2.0-or-later license](usb-bridge/pi/compat/COPYING). Game names identify compatible titles. Third-party games, logos, trademarks and media are outside the MIT license.
 
 If you enjoyed the walk, you can [buy me a coffee](https://buymeacoffee.com/tylerdanielson).

@@ -1,0 +1,31 @@
+[Unit]
+Description=USB Free Linux USB/IP server
+Documentation=https://www.kernel.org/doc/html/latest/usb/usbip_protocol.html
+Wants=network-online.target
+After=network-online.target usb-free-firewall.service
+Requires=usb-free-firewall.service
+BindsTo=usb-free-firewall.service
+
+[Service]
+Type=simple
+User=root
+RuntimeDirectory=usb-free
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStartPre=/sbin/modprobe -a usbip_core usbip_host
+ExecStartPre=/usr/local/bin/usb-free _release-managed --json
+ExecStart=/usr/local/bin/usb-free _serve
+ExecStop=/usr/local/bin/usb-free _release-managed --json
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

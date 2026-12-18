@@ -1,0 +1,10 @@
+#!/bin/sh
+# USB Free non-ISO USB/IP compatibility guard, revision 1.
+set -eu
+expected=usb-free-noniso-1
+actual=$(cat /sys/module/usbip_host/version 2>/dev/null || true)
+if [ "$actual" != "$expected" ]; then
+    echo "USB Free: this Pi requires USB/IP correction $expected; loaded version is '${actual:-stock/unknown}'." >&2
+    echo "See pi/compat/README.md. After a kernel upgrade, rebuild and verify the correction before exporting USB devices." >&2
+    exit 1
+fi

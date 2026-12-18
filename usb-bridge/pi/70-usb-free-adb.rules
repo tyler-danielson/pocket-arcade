@@ -1,0 +1,4 @@
+# USB Free: permission for local USB ADB only, granted to the explicitly configured operator's group.
+# The ADB interface descriptor is vendor-specific class ff / subclass 42 / protocol 01.
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", IMPORT{builtin}="usb_id"
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:ff4201:*", GROUP="plugdev", MODE="0660", TAG+="uaccess"

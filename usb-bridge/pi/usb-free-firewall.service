@@ -1,0 +1,15 @@
+[Unit]
+Description=USB Free TCP allow-list
+Before=usb-free.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/usb-free _firewall apply --json
+ExecStop=/usr/local/bin/usb-free _firewall remove --json
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+{
+  "host": "192.0.2.10",
+  "port": 3240,
+  "hub": {"vid_pid": "05e3:0610"},
+  "discovery": {
+    "client": "dropbear",
+    "user": "arcade",
+    "identity_file": "/userdata/system/usb-free/discovery/id_dropbear",
+    "known_hosts_file": "/userdata/system/usb-free/discovery/.ssh/known_hosts"
+  },
+  "devices": [
+    {"hub_port": "2", "vid_pid": "0079:0006"},
+    {"hub_port": "3", "vid_pid": "0079:0006"}
+  ]
+}
