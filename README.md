@@ -1,5 +1,7 @@
 # Pocket Arcade
 
+Pocket Arcade is a companion to [Batocera](https://batocera.org/). Browse your library and launch games from a virtual arcade or a touchscreen.
+
 Walk through a little arcade with a friend, find a cabinet and pick a game. Or head out onto Maple Street, ride the bus across Harbor Town and browse consoles by the TVs at home.
 
 Running a cabinet with the gaming PC in another room? The optional [USB over network bridge](usb-bridge/) lets you plug arcade sticks and buttons into a Raspberry Pi and use them on Batocera or Windows over your LAN.
