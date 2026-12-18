@@ -46,7 +46,7 @@
   }
   function create({g,world,day,project,getScale,plane,glow}){
     let state=conditions(),palette=palettes[state.season],time=0,still=false;
-    const snowpack=snowKit.create({g,project,getScale});
+    const snowpack=snowKit.create({g,project,getScale,world});
     const covered=()=>state.weather==='snow'||(state.season==='winter'&&state.weather!=='rain');
     const {cos,sin}=Math;
     const width=()=>g.canvas.clientWidth,height=()=>g.canvas.clientHeight;
@@ -76,18 +76,23 @@
     function floor(props){
       const s=getScale();
       if(s<8)return;
-      const cold=state.season==='winter', wet=state.weather==='rain';
+      const cold=covered(), wet=state.weather==='rain';
       g.save();
       for(const {x,y,key,w,h} of props){
         const woody=['sakura','tree','linden','maple','evergreen'].includes(key);
         if(!woody&&!['bellpost','lantern','streetlight','planter','rosebench','stadium','sagehome','porchhome','aspenhome','picnic'].includes(key))continue;
         if(!visible(...project(x,y),s*4))continue;
         if(cold){
-          const r=woody?1.29:.51;
-          oval(x,y,Math.max(w*.56,r),Math.max(h*.54,r*.78),'#e2f2ffaa');
-          for(let i=0;i<7;i++){
+          const r=woody?1.52:.76;
+          const a=Math.max(w*.55,r),b=Math.max(h*.51,r*.78);
+          oval(x+.08,y+.09,a,b,'#688eaf72');
+          for(let i=0;i<8;i++){
             const u=cos(i*2.2+x),v=sin(i*2.2+x);
-            oval(x+u*Math.max(w*.43,r),y+v*Math.max(h*.42,r*.74),r*.47,r*.29,'#e3f4ffbf',i);
+            const px=x+u*a*.74,py=y+v*b*.78,R=r*(.38+.12*cos(i*2.7));
+            const slope=g.createRadialGradient(px-R*.32,py-R*.32,0,px,py,R);
+            slope.addColorStop(0,'#ffffff');slope.addColorStop(.56,'#ebf6ffe1');
+            slope.addColorStop(.87,'#aecde69f');slope.addColorStop(1,'#7396bd00');
+            oval(px,py,R,R,slope);
           }
         }else if(woody&&key!=='evergreen'&&state.season!=='summer'){
           for(let i=0;i<24;i++){
@@ -254,7 +259,8 @@
       g.restore();
     }
     return {update,tick,floor,model,decorate,displays,precipitation,finish,
-      follow:snowpack.follow,cover(mask){if(covered())snowpack.ground(mask);},get covered(){return covered();},
+      tools:snowpack.tools,follow:snowpack.follow,
+      cover(mask,props){if(covered())snowpack.ground(mask,()=>floor(props));},get covered(){return covered();},
       get state(){return state;},get palette(){return palette;},get winter(){return state.season==='winter';}};
   }
   const api={create,conditions,tree,models};

@@ -66,7 +66,13 @@
   }
   const neighborhood=ArcadeNeighborhood.create({ctx,world,day,project,getScale:()=>BASE*camera.zoom,systemFor,images,drawPlayer,shadow,
     load:src=>imageLoad(src).then(()=>{paintedState='';})});
-  const seasons=neighborhood.town.seasons;
+  const seasons=neighborhood.town.seasons,shovels=seasons.tools;
+  function useShovel(i){
+    if(world.area!=='street'||townZoom!==null||tour.active||ride||modalOpen()||!shovels.toggle(i))return false;
+    paintedState=lastCardState='';
+    toast('P'+(i+1)+(shovels.held(i)?' · Walk to push snow':' · Shovel set down'));
+    return true;
+  }
   function updateOutdoors(settings,locked=true){
     day.update(settings,locked);
     seasons.update(settings);
@@ -225,6 +231,7 @@
       ctx.beginPath();ctx.ellipse(p[0],p[1],s*.34,s*.2,0,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.stroke();
     }
     paintSprite(pl,p,s,second,passerby);
+    if(world.area==='street')shovels.boots(pl,p[0],p[1],s);
     if(passerby)ctx.restore();
     if(!passerby&&!tour.active&&camera.zoom>.42){ctx.textAlign='center';ctx.font='700 10px "DM Sans",sans-serif';ctx.strokeStyle='#10202d';ctx.lineWidth=3;ctx.strokeText(second?'P2':'P1',p[0],p[1]+14*camera.zoom);ctx.fillStyle=color;ctx.fillText(second?'P2':'P1',p[0],p[1]+14*camera.zoom);}
   }
@@ -474,9 +481,11 @@
   function updateCard() {
     if(tour.active){lastCardState='';return;}
     const door=world.nearbyDoor(),bus=world.nearbyBus(),station=world.nearbyStation(),activity=world.nearbyActivity();
-    const state=[previews.frame(near?.id),world.area,bus?.id,door?.destination,activity?.id,station?.systemId,near?.id||'',nearTicket?.id||'',camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,width,height,modalOpen(),accessRevision].join('|');
+    const tool=world.area==='street'&&townZoom===null&&seasons.covered&&!door&&!bus&&
+      (shovels.held(0)?'Walk to push snow · Set shovel down':shovels.nearby()?'Pick up snow shovel':'');
+    const state=[tool,previews.frame(near?.id),world.area,bus?.id,door?.destination,activity?.id,station?.systemId,near?.id||'',nearTicket?.id||'',camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,width,height,modalOpen(),accessRevision].join('|');
     if(state===lastCardState)return;lastCardState=state;
-    $('place-hint').hidden=(!bus&&!door&&!station&&!activity)||modalOpen();
+    $('place-hint').hidden=(!tool&&!bus&&!door&&!station&&!activity)||modalOpen();
     if(door){neighborhood.preload();neighborhood.prepareVenue(ArcadeTown.venues[door.destination]);neighborhood.prepareFloor(world.home.floors[door.destination]);}
     const hardware=$('place-hardware'),src=station&&!door?ArcadeNeighborhood.closeup(station.systemId):'';
     if((hardware.getAttribute('src')||'')!==src){
@@ -484,7 +493,10 @@
       if(src)hardware.src=src;
       else hardware.removeAttribute('src');
     }
-    if(bus||door||station||activity){
+    if(tool){
+      $('place-hint').querySelector('.action-button').textContent='SELECT';
+      $('place-action').textContent=tool;
+    }else if(bus||door||station||activity){
       const walkThrough=door&&!door.stair;
       $('place-hint').querySelector('.action-button').textContent=walkThrough?(door.alongX===false?'WALK ↖':door.side===1?'WALK ↗':'WALK ↙'):'SELECT';
       $('place-action').textContent=door?door.label:bus?'Ride the bus · '+bus.name:activity?activity.action:'Browse '+systemFor(station.systemId).name;
@@ -710,6 +722,7 @@
     if(world.nearbyActivity()){keys.clear();activities.open(world.venue);return;}
     const bus=world.nearbyBus();
     if(bus&&townZoom===null&&!world.nearbyDoor()){openBus(bus);return;}
+    if(world.area==='street'&&!world.nearbyDoor()&&useShovel(0))return;
     if(world.area==='street'&&(townZoom!==null||!world.nearbyDoor())){overview();return;}
     if(world.useDoor()){ 
       near=nearTicket=null;keys.clear();updateRoom();canvas.focus({preventScroll:true});return;
@@ -798,6 +811,7 @@
     closeModal('ticket-dialog');world.teleportToGroup(cab.roomId);Object.assign(world.player,cab.interact,{facing:cab.front.x?'nw':'ne',moving:false});
     world.rejoinPlayer2();nearTicket=null;near=world.nearby();recenter(true);updateRoom();openGame();
   }
+  let shovelButton=false;
   function gamepadInput() {
     const startedInMenu=modalOpen();
     const input=live?.readControls?live.readControls():ArcadePlayers.readPads(navigator.getGamepads?.()||[]);
@@ -815,6 +829,8 @@
       if(direction&&(direction!==padMenuDirection||(!memoryGame&&now>=padMenuRepeat))){moveMenuFocus(direction);padMenuRepeat=now+(direction!==padMenuDirection?400:180);}
       padMenuDirection=direction;
     }else padMenuDirection='';
+    if(second.action&&!shovelButton&&!waking&&!startedInMenu&&!action&&!back)useShovel(1);
+    shovelButton=!!second.action;
     if((action||back)&&!padPressed&&!waking){
       if(back){walk.cancel();const dialog=activeDialog();if(dialog)closeModal(dialog.id);else leaveTownMap();}
       else if($('activity-dialog').open)activities.input('select');
@@ -878,7 +894,7 @@
       modalOpen()||profileTransition?0:dt,access);
     attract.update();
     const traffic=world.area==='street'&&!reducedMotion?Math.floor(time*(seasons.state.weather==='clear'?16:30)):'';
-    const player=world.player,state=[tour.active,reels,traffic,animation,width,height,camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,player.x,player.y,player.facing,player.moving,secondVisible?[p2.x,p2.y,p2.facing,p2.moving].join(','):'offscreen',near?.id,revealRevision,geometryBuilds,displayRevision,accessRevision].join('|');
+    const player=world.player,state=[shovels.revision,tour.active,reels,traffic,animation,width,height,camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,player.x,player.y,player.facing,player.moving,secondVisible?[p2.x,p2.y,p2.facing,p2.moving].join(','):'offscreen',near?.id,revealRevision,geometryBuilds,displayRevision,accessRevision].join('|');
     updateCard();
     // Input wins over a decorative transition; never freeze a moving visitor/camera.
     if(profileTransition&&profileTransition.view!==profileView())endProfileTransition();
@@ -929,7 +945,9 @@
       if(activeDialog()?.id==='console-dialog'&&(k==='pageup'||k==='pagedown')){e.preventDefault();consoles.move(k==='pageup'?'left':'right');return;}
       if(modalOpen()&&k.startsWith('arrow')){e.preventDefault();moveMenuFocus(k.slice(5));return;}
       if(modalOpen()&&(k==='enter'||k==='e')&&!e.repeat){e.preventDefault();activateMenuControl();return;}
-      if(e.target.matches('input,select,textarea')||modalOpen())return;if(movement.has(k)){e.preventDefault();keys.add(k);}if((k==='enter'||k==='e')&&!e.repeat&&!e.target.closest('button')){e.preventDefault();inspect();}});
+      if(e.target.matches('input,select,textarea')||modalOpen())return;
+      if(k==='u'&&!e.repeat&&useShovel(1)){e.preventDefault();return;}
+      if(movement.has(k)){e.preventDefault();keys.add(k);}if((k==='enter'||k==='e')&&!e.repeat&&!e.target.closest('button')){e.preventDefault();inspect();}});
     addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{walk.cancel();keys.clear();drag=null;canvas.classList.remove('dragging');});document.addEventListener('visibilitychange',()=>{if(document.hidden){walk.cancel();keys.clear();}});
     canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y};camera.follow=false;canvas.classList.add('dragging');updateCameraLabel();});
     canvas.addEventListener('pointermove',e=>{if(!drag)return;camera.x=drag.cx-(e.clientX-drag.x)/camera.zoom;camera.y=drag.cy-(e.clientY-drag.y)/camera.zoom;});
@@ -959,12 +977,12 @@
     $('add-games').onclick=()=>{const id=$('growth-system').value,genreId=$('growth-genre').value;world.addSamples(id,12,genreId);refreshLibrary();toast('12 sample games added · floor updated for '+layoutNames[world.layoutMode]);overview();};
     $('add-system').onclick=()=>{const genreId=$('growth-genre').value,s=world.addSystem(genreId);refreshLibrary();toast(s.name+' added with '+genreFor(genreId).name+' games · floor updated');overview();};
     $('stress-button').onclick=()=>{world.loadStress(1000);refreshLibrary();overview();toast('1,000 games · '+world.rooms.length+' rooms · '+layoutNames[world.layoutMode]);setAdmin(false);};
-    $('reset-button').onclick=()=>{world.reset();arcadeZoom=display.defaultZoom;currentSystem='arcade';currentGenre='classics';currentGroup='classics';nearTicket=null;currentRoom=null;lastRoomId=null;lastNearId=null;roomReveals.clear();cabinetCache.clear();cabinetLabels.clear();nearbyCabinetLabels.clear();refreshLibrary();camera.zoom=display.defaultZoom;recenter(true);toast('Back on the concourse.');setAdmin(false);};
+    $('reset-button').onclick=()=>{shovels.reset();world.reset();arcadeZoom=display.defaultZoom;currentSystem='arcade';currentGenre='classics';currentGroup='classics';nearTicket=null;currentRoom=null;lastRoomId=null;lastNearId=null;roomReveals.clear();cabinetCache.clear();cabinetLabels.clear();nearbyCabinetLabels.clear();refreshLibrary();camera.zoom=display.defaultZoom;recenter(true);toast('Back on the concourse.');setAdmin(false);};
     addEventListener('resize',resize);
   }
   async function init() {imageLoad('isometric-assets/town/entrance.webp').then(()=>{paintedState='';});resize();refreshLibrary();listen();interiors=ArcadeInteriors.create({ctx,project,world,images,decor:window.ARCADE_DECOR,getZoom:()=>camera.zoom,getViewport:()=>({width,height})});architecture=ArcadeArchitecture.create({ctx,project,world,getZoom:()=>camera.zoom,reveal,colorFor});const paths=[...new Set([...ArcadeBus.assets,...Object.values(cabinetGeometry.sprites.cabinets).map(s=>s.src),(sprites.player||sprites.visitor).src,sprites.player2.src])];await Promise.all(paths.map(imageLoad));if(document.fonts)await document.fonts.ready;ready=true;$('loading').hidden=true;recenter(true);requestAnimationFrame(frame);canvas.focus({preventScroll:true});}
   // Readable diagnostic surface for local and installed acceptance checks.
-  window.arcadeDemo={world,camera,project,inverse,visit,overview,recenter,openGame,images,get ready(){return ready;},get state(){return {area:world.area,busStop:world.nearbyBus()?.name||null,block:world.villageBlock?.name||null,touring:tour.active,tourStop:tour.destination,previews:previews.stats(),dailyGame:day.id,townLighting:day.light.mode,...seasons.state,arcadeLevel:world.levels[world.area]?.code||null,houseRoom:world.houseRoom?.name||null,elevation:world.heightAt(world.player),station:world.nearbyStation()?.systemId||null,door:world.nearbyDoor()?.destination||null,layoutMode:world.layoutMode,ticketNearby:nearTicket?.id||null,games:world.games.length,rooms:world.rooms.length,player:{...world.player},player2:{...world.player2},player2Area:world.player2Area,player2Site:world.player2Site,player2Offscreen,player2Mode:follower.mode,availableGames:world.games.filter(g=>g.unlocked!==false).length,access:access&&{...access},nearby:near?.id||null,currentRoom:currentRoom?.id||null,roomReveals:Object.fromEntries(roomReveals),drawnCabinets,occludedCabinets,frameMs,spriteCache:cabinetCache.size,cabinetLabels:cabinetLabels.stats(),nearbyCabinetLabels:nearbyCabinetLabels.stats(),cabinetArtwork:cabinetArtwork.stats(),marquees:cabinetMarquees.stats(),animatedMarquees,marqueeTime,displaySettings:{...display},renderedFrames,geometryBuilds,materialCache:interiors?.getCacheStats?.()};}};
+  window.arcadeDemo={world,camera,project,inverse,shovels,visit,overview,recenter,openGame,images,get ready(){return ready;},get state(){return {area:world.area,busStop:world.nearbyBus()?.name||null,block:world.villageBlock?.name||null,touring:tour.active,tourStop:tour.destination,previews:previews.stats(),dailyGame:day.id,townLighting:day.light.mode,...seasons.state,arcadeLevel:world.levels[world.area]?.code||null,houseRoom:world.houseRoom?.name||null,elevation:world.heightAt(world.player),station:world.nearbyStation()?.systemId||null,door:world.nearbyDoor()?.destination||null,layoutMode:world.layoutMode,ticketNearby:nearTicket?.id||null,games:world.games.length,rooms:world.rooms.length,player:{...world.player},player2:{...world.player2},player2Area:world.player2Area,player2Site:world.player2Site,player2Offscreen,player2Mode:follower.mode,availableGames:world.games.filter(g=>g.unlocked!==false).length,access:access&&{...access},nearby:near?.id||null,currentRoom:currentRoom?.id||null,roomReveals:Object.fromEntries(roomReveals),drawnCabinets,occludedCabinets,frameMs,spriteCache:cabinetCache.size,cabinetLabels:cabinetLabels.stats(),nearbyCabinetLabels:nearbyCabinetLabels.stats(),cabinetArtwork:cabinetArtwork.stats(),marquees:cabinetMarquees.stats(),animatedMarquees,marqueeTime,displaySettings:{...display},renderedFrames,geometryBuilds,materialCache:interiors?.getCacheStats?.()};}};
   Object.defineProperty(window.arcadeDemo,'profileMotionActive',{get:()=>!!profileTransition});
   Object.defineProperty(window.arcadeDemo,'busRide',{get:()=>ride&&({from:ride.from.id,to:ride.route.to.id,elapsed:ride.elapsed,transferred:ride.transferred})});
   if(!live){previewDay();setInterval(previewDay,30000);}

@@ -2,6 +2,7 @@
    powder depth. A negative height is packed snow, a positive one is a ridge. */
 (function(root){
   'use strict';
+  const shovelKit=typeof module==='object'&&module.exports?require('./isometric-shovel.js'):root.ArcadeShovel;
   const RES=36,SPAN=4,N=RES*SPAN,LIMIT=56;
   const {min,max,floor,abs,sin,cos}=Math;
   const clamp=x=>min(1,max(0,x));
@@ -140,13 +141,14 @@
       const drift=sample(x/64,y/64,6)+.56*sample(x/16,y/16,24)+.29*sample(x/4,y/4,96);
       const grain=noise(),c=drift*23+grain*15;
       pixels[k]=218+c;pixels[k+1]=237+c;pixels[k+2]=251+c;
-      pixels[k+3]=191+drift*83+grain*23;
+      pixels[k+3]=214+drift*69+grain*19;
     }
     c.putImageData(image,0,0);
     return g.createPattern(canvas,'repeat');
   }
 
-  function create({g,project,getScale}){
+  function create({g,project,getScale,world={}}){
+    const tools=shovelKit.create({g,project,getScale,world,puff});
     const map=field(),powder=[];
     let history=new WeakMap(),time=0,active=false,falling=false,pattern,flakes;
     function visible(x,y,pad){
@@ -154,9 +156,10 @@
       return u>=-r&&v>=-r&&u<=g.canvas.clientWidth+r&&v<=g.canvas.clientHeight+r;
     }
     function reset(){
-      history=new WeakMap();powder.length=0;map.clear();active=false;
+      history=new WeakMap();powder.length=0;map.clear();tools.reset();active=false;
     }
     function tick(now,outdoors,covered,snowing,reduced){
+      tools.update(covered,reduced);
       if(!covered){if(active||map.size)reset();return;}
       falling=snowing;time=now;
       const moving=outdoors&&!reduced&&getScale()>=14;
@@ -167,7 +170,7 @@
       while(powder.length&&time-powder[0].t>.55)powder.shift();
     }
     function puff(x,y,dx,dy,count,side){
-      if(getScale()<22)return;
+      if(getScale()<22||tools.snow.at(x,y)<.06)return;
       for(let j=0;j<count&&powder.length<116;j++){
         const seed=x*7.75+y*2.324+time*3.917+j*2.39;
         const sideways=(side||((j&1)?1:-1))*(.49+.42*sin(seed));
@@ -229,7 +232,7 @@
       for(const {item} of actors)if(item&&typeof item.moving==='boolean')step(item);
       for(const route of lines)for(const car of route.vehicles)wheels(car);
     }
-    function ground(mask){
+    function ground(mask,drifts){
       const s=getScale();
       if(s<8||typeof document==='undefined')return;
       const [ox,oy]=project(0,0),w=g.canvas.clientWidth,h=g.canvas.clientHeight;
@@ -238,10 +241,13 @@
       pattern??=blanket(g);
       g.save();
       if(mask)mask(x,y,r);
-      g.save();g.scale(1/32,1/32);g.fillStyle=pattern;
-      g.globalAlpha=clamp((s-8)/12)*(falling?1:.78);
-      g.fillRect((x-r)*32,(y-r)*32,64*r,64*r);g.restore();
-      if(active)map.draw(g,visible);
+      tools.snow.draw(g,x,y,r,()=>{
+        g.save();g.scale(1/32,1/32);g.fillStyle=pattern;
+        g.globalAlpha=clamp((s-8)/12)*(falling?1:.92);
+        g.fillRect((x-r)*32,(y-r)*32,64*r,64*r);g.restore();
+        drifts();
+        if(active)map.draw(g,visible);
+      });
       g.restore();
     }
     function spray(){
@@ -288,7 +294,7 @@
         else{g.beginPath();g.ellipse(x,y,r,r,0,0,Math.PI*2);g.fill();}
       }
     }
-    return {tick,reset,follow,ground,spray,snowfall,map,get particles(){return powder.length;}};
+    return {tick,reset,follow,ground,spray,snowfall,map,tools,get particles(){return powder.length;}};
   }
   const api={create,field};
   if(typeof module==='object'&&module.exports)module.exports=api;

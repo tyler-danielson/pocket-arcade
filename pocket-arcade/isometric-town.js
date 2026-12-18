@@ -674,13 +674,26 @@
       plane(0,0,0,'floor',()=>{
         if(scene.core)pavement();
         expansion.ground(scene);
-        seasons.cover(scene.core?snowMask:null);
+        seasons.cover(scene.core?snowMask:null,scenery);
         if(scene.core)markings();
-        seasons.floor(scenery);
+        if(!seasons.covered)seasons.floor(scenery);
       });
       day?.ground(scene.core?shops:[],scenery,scene.core?branches:[]);
+      // Illuminate displaced powder separately from flat chalk and door mats.
+      if(seasons.covered&&getScale()>=8)plane(0,0,0,'floor',()=>{
+        if(scene.core){
+          const s=getScale(),[ox,oy]=project(0,0),w=g.canvas.clientWidth,h=g.canvas.clientHeight;
+          const u=(w/2-ox)/s,v=(h/2-oy)*Math.sqrt(3)/s;
+          snowMask((u+v)/2,(v-u)/2,(w+h*Math.sqrt(3))/(4*s)+1);
+        }
+        g.globalAlpha=1-.24*(day?.light.night||0);
+        seasons.tools.snow.banks(g);
+      });
       seasons.precipitation();
-      if(lines)traffic.signs(actors,lines);
+      if(lines){
+        seasons.tools.actors(actors,scene,streetDepth);
+        traffic.signs(actors,lines);
+      }
       expansion.signs(actors,scene);
       if(scene.core){
       seasons.displays(actors,sprite,branches,venues);

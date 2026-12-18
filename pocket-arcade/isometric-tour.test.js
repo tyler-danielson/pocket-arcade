@@ -199,7 +199,8 @@ function controls(live=null) {
   const read=vm.runInNewContext(actual+'\ngamepadInput', {
     live,ArcadePlayers:require('./isometric-players.js'),navigator:{getGamepads:()=>pads},
     modalOpen:()=>false,keys:new Set(),tour,performance:{now:()=>451},
-    padPressed:false,padMenuDirection:'', $:()=>({open:false}),inspect:()=>actions.push('select'),
+    padPressed:false,shovelButton:false,useShovel:i=>actions.push('shovel '+i),
+    padMenuDirection:'', $:()=>({open:false}),inspect:()=>actions.push('select'),
     walk:{cancel:()=>actions.push('cancel')},activeDialog:()=>null,leaveTownMap:()=>actions.push('back')
   });
   return {tour,read,pads,actions};
@@ -240,6 +241,18 @@ test('taking over at a village shelter cancels boarding in place without opening
     assert.deepEqual(positions(),before);
     assert.deepEqual(actions,[]);
   }
+});
+
+test('a held second-player action toggles the shovel just once per press',()=>{
+  const {read,pads,actions}=controls();
+  pads[1].buttons[0].pressed=true;
+  read();read();
+  assert.deepEqual(actions,['shovel 1']);
+  pads[1].buttons[0].pressed=false;
+  read();
+  pads[1].buttons[0].pressed=true;
+  read();read();
+  assert.deepEqual(actions,['shovel 1','shovel 1']);
 });
 
 test('either stick takes over immediately while noise and stale replies are ignored', () => {

@@ -1,0 +1,29 @@
+# Shoveling in Pocket Arcade
+
+Walk out of the arcade and look for a red shovel with a gold chevron just to the right of the front doors. There are also shovels near the console house, in parks and along neighborhood sidewalks.
+
+| Action | Player one | Player two |
+| --- | --- | --- |
+| Pick up or put down a shovel | Select, E or Enter | Second controller action button or U |
+| Push snow | Walk with the stick, WASD or arrows | Walk with the second stick or IJKL |
+
+Walk into an existing mound to shift it. Try turning across the end of a path to push the pile to one side. When you're standing at a door or bus stop, that interaction takes priority. Step away to put down the shovel. Each player can carry a different shovel. Going indoors returns a carried shovel to its stand.
+
+For the local HTML demo, append `?season=winter&weather=snow` to the page address. In winter, clear skies leave snow on the ground. Rain or a change to a snow-free season clears the tools and snow. The reduced-motion setting keeps shoveling available while suppressing flying powder, falling flakes and decorative tracks.
+
+## How the snow works
+
+[The blade simulation](isometric-shovel.js) keeps a grid of snow depths in the same world coordinates as the street. The initial bed is 0.32 map units deep. Each step breaks travel into short sweeps, measured by distance. A sweep takes the snow under the blade and distributes that volume into open space ahead. Steep cells then spill some snow into lower neighbors, including the sides. A wall with no room for deposits stops the cut. Piles change the view without blocking exits, navigation or traffic.
+
+The mesh uses nearby heights to light the slopes and expose the paving beneath the cleared path. [Footprints, tire impressions and drifting flakes](isometric-snow.js) use a finer layer for small details. Tracks fade faster during snowfall. Shoveled paths stay until the snow clears, the scene reloads or older patches leave the 96-patch cache. No snow data is written to disk.
+
+## Design references
+
+- Sumner, O’Brien and Hodgins describe moving displaced material between height columns and relaxing steep slopes in [Animating Sand, Mud, and Snow](https://www.ri.cmu.edu/pub_files/pub4/sumner_robert_1999_1/sumner_robert_1999_1.pdf). The shovel uses those principles in a small area around the blade.
+- [Immerstory’s snow shoveling walkthrough](https://immerstory.com/blog/2025/11/behind-the-scenes-snow-shoveling-in-ho-ho-hunt) explains how sampling adjacent heights makes a cut visible under lighting. Here the renderer projects a mesh onto the town’s existing canvas.
+- [AGX Terrain’s excavation documentation](https://www.algoryx.se/documentation/complete/agx/tags/latest/doc/UserManual/source/agxTerrain.html) explains material transfer and the angle of repose. The local solver uses a fixed slope threshold and bounded passes to approximate settling.
+- [Santa Monica Studio’s discussion of snow deformation](https://80.lv/articles/santa-monica-s-senior-programmer-on-how-god-of-war-ragnar-k-s-snow-system-was-made) describes separating the main deformation from smaller moving snow details. In Pocket Arcade the particles are visual effects. The volume calculation lives in the depth grid.
+
+## Checks
+
+Run `node --test isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js` from this directory. The tests cover conservation, turning, repeated passes, blocked deposits, placement, pickup, drops, reduced motion and cache limits.
