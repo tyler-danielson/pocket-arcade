@@ -1,0 +1,38 @@
+[Unit]
+Description=Pi touchscreen arcade artwork and game information
+Wants=network-online.target dbus.socket systemd-logind.service
+After=network-online.target systemd-user-sessions.service dbus.socket systemd-logind.service
+Conflicts=getty@tty7.service
+After=getty@tty7.service
+ConditionPathExists=/dev/tty0
+
+[Service]
+Type=simple
+User=arcade
+Group=arcade
+PAMName=arcade-display
+EnvironmentFile=/etc/arcade-display.env
+Environment=LIBSEAT_BACKEND=logind
+ExecStart=/usr/bin/python3 /opt/arcade-display/kiosk.py
+ExecStartPost=+/usr/bin/chvt 7
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+KillMode=control-group
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+Nice=10
+IOSchedulingClass=idle
+# This Pi kernel has no memory cgroup controller. Prefer terminating the
+# display under memory pressure instead of the USB controller services.
+OOMScoreAdjust=500
+
+[Install]
+WantedBy=multi-user.target

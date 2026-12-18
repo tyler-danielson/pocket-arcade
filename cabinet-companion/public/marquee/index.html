@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>marquee</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+  html, body { margin: 0; padding: 0; background: #08080a; overflow: hidden; }
+  a { color: #e5312b; text-decoration: none; }
+  a:hover { color: #ff6a60; }
+  @keyframes om-sweep { 0% { transform: translateX(-140%) skewX(-16deg); } 100% { transform: translateX(520%) skewX(-16deg); } }
+  @keyframes om-breathe { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
+  @keyframes om-drift { 0%, 100% { transform: translate3d(0,0,0) scale(1.04); } 50% { transform: translate3d(-14px,-8px,0) scale(1.08); } }
+</style>
+</head>
+<body>
+
+<div style="width: 100%; height: 100vh; background: #08080a; position: relative; overflow: hidden; font-family: 'Space Grotesk', system-ui, sans-serif;">
+  <div id="stage" style="width: 2560px; height: 720px; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); transform-origin: center center; background: #0a0a0c; color: #f2f2f4; overflow: hidden; cursor: pointer; user-select: none;">
+
+    <div id="viewhost" style="position: absolute; inset: 0;"></div>
+
+    <div id="scan" style="position: absolute; inset: 0; pointer-events: none; opacity: var(--scan-op, .5); background: repeating-linear-gradient(to bottom, rgba(0,0,0,.22) 0 1px, rgba(0,0,0,0) 1px 3px);"></div>
+
+    <div id="pills" style="position: absolute; right: 26px; top: 22px; display: flex; gap: 8px; z-index: 5;"></div>
+
+    <div id="demo" style="position: absolute; left: 26px; top: 22px; display: flex; gap: 6px; align-items: center; z-index: 5;"></div>
+
+    <div id="hint" style="position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; letter-spacing: .22em; color: #4a4a53; text-transform: uppercase; pointer-events: none; transition: opacity .8s ease; z-index: 5;">tap the artwork to change view</div>
+  </div>
+</div>
+
+<script type="module">
+'use strict';
+import {
+  VIEWS, HOTKEYS, DEFAULT_ENDPOINT, DEFAULT_STYLE, SYSTEM_META,
+  resolveButtons, resolveStyle, resolveGame,
+  loadLibrary, getLibrary, gameByRom,
+  fetchOverrides, loadMeta
+} from '../shared/marquee-data.js';
+
+/* ------------------------------------------------------------------ state */
+
+const stage = document.getElementById('stage');
+const viewhost = document.getElementById('viewhost');
+const pillsEl = document.getElementById('pills');
+const demoEl = document.getElementById('demo');
+const hintEl = document.getElementById('hint');
+
+const params = new URLSearchParams(location.search);
+const urlView = params.get('view') || null;      // a pinned view survives SSE
+const chrome = params.get('chrome') !== '0';
+// ?sse=0: render once and hold still. The admin's preview iframes use this —
+// three live EventSources would eat half of Chrome's 6-per-host connection
+// pool and starve the admin's own saves (found live in the M4 pass).
+const sse = params.get('sse') !== '0';
+
+const state = {
+  ready: false,
+  gameId: null,
+  systemRow: null,     // {system, name, logoUrl} while the ES carousel sits on a system
+  view: urlView,       // the tapped/pinned view; null = the game's own default
+  overrides: {},
+  pressed: null,
+  flash: null
+};
+
+let raf = 0, ro = null, flashTimer = 0;
+
+/* ----------------------------------------------------------------- helpers */
+
+const esc = s => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+function accent() {
+  return (state.overrides.style || {}).accent || DEFAULT_STYLE.accent;
+}
+
+function viewList() {
+  const ov = state.overrides;
+  return (ov.views && ov.views.length) ? ov.views : VIEWS;
+}
+
+function hotkeyList() {
+  return state.overrides.hotkeys || HOTKEYS;
+}
+
+function currentView(g) {
+  if (state.view) return state.view;
+  return (g && g.view) || 'marquee';
+}
+
+/* Descriptions. Off unless a game asks for one (`showDesc` in the admin) —
+   the designed lockup is system / title / subtitle, and quietly growing a
+   paragraph under every game would be a redesign nobody asked for.
+
+   The text is the admin's override when there is one, otherwise whatever the
+   scraper wrote. Scraped text arrives two ways: the SSE state carries it for
+   the game on screen (no round trip at scroll rate), and /meta fills in for a
+   page with no SSE at all — which is exactly the admin's preview iframes, and
+   a preview that omitted the description would be lying about the panel. */
+const descCache = {};
+const descInFlight = new Set();
+
+function scrapedDesc(g) {
+  if (!g || !g.id) return '';
+  if (Object.prototype.hasOwnProperty.call(descCache, g.id)) return descCache[g.id];
+  if (!g.system || !g.rom || descInFlight.has(g.id)) return '';
+  descInFlight.add(g.id);
+  loadMeta(g.system, g.rom).then(rec => {
+    descInFlight.delete(g.id);
+    descCache[g.id] = (rec && rec.desc) || '';
+    if (state.gameId === g.id) render();
+  });
+  return '';
+}
+
+function descFor(g) {
+  if (!g || !g.showDesc) return '';
+  return String(g.desc || scrapedDesc(g) || '').trim();
+}
+
+/* Rendered on the two views whose lockup has room under the title. `triple`
+   is left out on purpose — art, a full control panel and a hotkey keypad
+   already fill 2560×720, and a paragraph there would be squeezed illegible. */
+function descHTML(g, size, lines) {
+  const text = descFor(g);
+  if (!text) return '';
+  // Clamped rather than scrolled: a marquee is read in passing, and an
+  // un-clamped scraper blurb would shove the title off its baseline.
+  return `<div style="font-size: ${size}px; line-height: 1.42; color: #7c7c85; ` +
+    `display: -webkit-box; -webkit-line-clamp: ${lines}; -webkit-box-orient: vertical; overflow: hidden;">` +
+    esc(text) + '</div>';
+}
+
+function metaLine(g) {
+  return [g.year, g.publisher, (g.players || 1) + 'P', g.genre].filter(Boolean).join('  ·  ');
+}
+
+/* A companion-side file, named the design's way ("marquees/<name>") or bare.
+   Shared by the art, logo and video overrides — same folder, same route.
+   /marquee-art/ already serves the marquees folder, so a stored "marquees/"
+   prefix is stripped rather than doubled. The daemon tolerates both. */
+function shareSrc(rel) {
+  if (!rel) return '';
+  const clean = String(rel).replace(/^\/+/, '').replace(/^marquees\//i, '');
+  return '/marquee-art/' + clean.split('/').map(encodeURIComponent).join('/');
+}
+
+/* The art the marquee should try to paint. An admin override names a file on
+   the marquees share; otherwise the gamelist scraper already found one and the
+   daemon serves it from /art. Either way the design's placeholder block stays
+   behind the image, so a 404 degrades to the path-on-a-backdrop it drew.
+
+   Which override a view reaches for: `marquee` is full-bleed 2560x720
+   and takes the wide `art`. `split` puts art in a 1400x720 column, and
+   `triple` in a 544x300 box (~1.8:1) — far closer to the split column than to
+   the full banner — so triple rides on the split art too, falling back to the
+   wide one when no half-width file is set. */
+function artPath(g, view) {
+  if (view !== 'marquee' && g.artSplit) return g.artSplit;
+  return g.art || '';
+}
+
+function artSrc(g, view) {
+  const rel = artPath(g, view);
+  return rel ? shareSrc(rel) : (g.artUrl || '');
+}
+
+/* The game's logo — the title treatment as artwork, the way a real cabinet
+   marquee carries it. When one is set it REPLACES the title text rather than
+   sitting beside it: two renderings of the same words is what a marquee never
+   does. Falling back on error matters more here than for art, because the
+   fallback is the game's name and a marquee with no name on it is broken. */
+function logoHTML(g, maxH) {
+  const src = shareSrc(g.logo);
+  if (!src) return '';
+  return `<img class="logo-img" alt="${esc(g.title)}" src="${esc(src)}" ` +
+    `style="max-width: 100%; max-height: ${maxH}px; object-fit: contain; object-position: left center; display: block;">`;
+}
+
+/* Title text, hidden when a logo is painted in its place. Kept in the DOM
+   rather than dropped, so render() can put it back if the logo fails to load
+   — see the handler there. */
+function titleHTML(g, css) {
+  return `<div class="title-text" style="${css}${g.logo ? ' display: none;' : ''}">` +
+    esc(g.title) + '</div>';
+}
+
+/* Video snaps. Opt-in per game like descriptions, and for the same reason:
+   the designed views are still art. An override names a file on the share; a
+   scraped <video> comes off the daemon's /media route. Muted and looping —
+   a cabinet marquee has no speakers and nobody presses play on it. */
+function videoSrc(g) {
+  if (!g.showVideo) return '';
+  if (g.video) return shareSrc(g.video);
+  if (!g.system || !g.rom) return '';
+  return '/media/video/' + encodeURIComponent(g.system) + '/' + encodeURIComponent(g.rom);
+}
+
+function videoHTML(g) {
+  const src = videoSrc(g);
+  if (!src) return '';
+  // Sits exactly where artImg does, above the placeholder and below the
+  // gradients. A codec Chromium lacks removes the element and the still art
+  // underneath is simply what shows — the same degradation path as art.
+  return `<video class="art-vid" src="${esc(src)}" autoplay muted loop playsinline ` +
+    'preload="auto" ' +
+    'style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;"></video>';
+}
+
+/* The placeholder text painted behind missing art: it must name the path this
+   view will actually try, not whichever override happens to be set. */
+function artPathLabel(g, view) {
+  return artPath(g, view) || g.artUrl || '';
+}
+
+function artImg(src) {
+  if (!src) return '';
+  return '<img class="art-img" alt="" src="' + esc(src) +
+    '" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;">';
+}
+
+/* --------------------------------------------------------------- fit/paint */
+
+function fit() {
+  const el = stage;
+  if (!el || !el.parentElement) return;
+  const p = el.parentElement;
+  const w = p.clientWidth, h = p.clientHeight;
+  if (!w || !h) {           // layout has not settled - never commit a guessed scale
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(fit);
+    return;
+  }
+  el.style.transform = 'translate(-50%, -50%) scale(' + Math.min(w / 2560, h / 720) + ')';
+}
+
+function observe() {
+  if (ro) ro.disconnect();
+  if (!stage.parentElement || typeof ResizeObserver === 'undefined') return;
+  ro = new ResizeObserver(fit);
+  ro.observe(stage.parentElement);
+}
+
+function paint() {
+  const st = resolveStyle(state.overrides);
+  const set = (k, v) => stage.style.setProperty(k, v);
+  set('--ac', accent());
+  set('--art-bg', st.artBg);
+  set('--scan-op', st.scanOp);
+  set('--sweep-dur', st.sweepDur);
+  set('--sweep-op', st.sweepOp);
+  set('--drift', st.drift);
+  demoEl.style.display = chrome ? 'flex' : 'none';
+  pillsEl.style.display = chrome ? 'flex' : 'none';
+  if (!chrome) hintEl.style.opacity = '0';
+}
+
+/* ------------------------------------------------------------------- views */
+
+function marqueeView(g, btns) {
+  return '' +
+  '<div style="position: absolute; inset: 0;">' +
+    '<div style="position: absolute; inset: 0; background: var(--art-bg, repeating-linear-gradient(135deg, #15151a 0 18px, #101014 18px 36px)); animation: var(--drift, om-drift 34s ease-in-out infinite);"></div>' +
+    '<div style="position: absolute; inset: 0; display: grid; place-items: center; gap: 14px; align-content: center;">' +
+      '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 22px; letter-spacing: .34em; color: #55555e; text-transform: uppercase;">marquee art</div>' +
+      '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 17px; letter-spacing: .06em; color: #3a3a42;">' + esc(artPathLabel(g, 'marquee')) + '</div>' +
+    '</div>' +
+    artImg(artSrc(g, 'marquee')) +
+    videoHTML(g) +
+    '<div style="position: absolute; top: -20%; left: 0; width: 340px; height: 140%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.055), transparent); animation: om-sweep var(--sweep-dur, 14s) linear infinite; opacity: var(--sweep-op, 1); pointer-events: none;"></div>' +
+    '<div style="position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 40%, transparent 40%, rgba(0,0,0,.62) 100%);"></div>' +
+    '<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 330px; background: linear-gradient(to top, rgba(8,8,10,.96) 12%, rgba(8,8,10,.7) 55%, transparent);"></div>' +
+    '<div style="position: absolute; left: 88px; bottom: 74px; right: 88px; display: flex; align-items: flex-end; justify-content: space-between; gap: 60px;">' +
+      '<div style="display: flex; flex-direction: column; gap: 16px; min-width: 0;">' +
+        '<div style="display: flex; align-items: center; gap: 18px;">' +
+          '<div style="width: 8px; height: 30px; background: var(--ac, #e5312b);"></div>' +
+          '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 25px; letter-spacing: .3em; color: var(--ac, #e5312b); text-transform: uppercase;">' + esc(g.systemShort) + '</div>' +
+        '</div>' +
+        logoHTML(g, 150) + titleHTML(g, 'font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 116px; line-height: .94; letter-spacing: -.015em; text-wrap: balance;') +
+        '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 500; font-size: 42px; line-height: 1; color: #a4a4ad;">' + esc(g.subtitle || '') + '</div>' +
+        descHTML(g, 26, 3) +
+      '</div>' +
+      '<div style="font-size: 27px; letter-spacing: .12em; color: #8b8b93; text-transform: uppercase; white-space: nowrap; padding-bottom: 12px;">' + esc(metaLine(g)) + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* System splash — shown while the ES carousel sits on a system row (user
+   request: the marquee mirrors the system, like the original second screen).
+   Same design language as the marquee view: backdrop, sweep, bottom-left
+   lockup; the theme's system logo floats centred where game art would be. */
+function systemView(row) {
+  const meta = SYSTEM_META[row.system] || { name: row.name || row.system,
+    short: String(row.system).toUpperCase() };
+  const logo = row.logoUrl
+    ? '<img class="art-img" alt="" src="' + esc(row.logoUrl) +
+      '" style="position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: 46%; max-height: 52%; object-fit: contain; filter: drop-shadow(0 10px 30px rgba(0,0,0,.6));">'
+    : '';
+  return '' +
+  '<div style="position: absolute; inset: 0;">' +
+    '<div style="position: absolute; inset: 0; background: var(--art-bg, repeating-linear-gradient(135deg, #15151a 0 18px, #101014 18px 36px)); animation: var(--drift, om-drift 34s ease-in-out infinite);"></div>' +
+    logo +
+    '<div style="position: absolute; top: -20%; left: 0; width: 340px; height: 140%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.055), transparent); animation: om-sweep var(--sweep-dur, 14s) linear infinite; opacity: var(--sweep-op, 1); pointer-events: none;"></div>' +
+    '<div style="position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 40%, transparent 40%, rgba(0,0,0,.62) 100%);"></div>' +
+    '<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 280px; background: linear-gradient(to top, rgba(8,8,10,.96) 12%, rgba(8,8,10,.6) 55%, transparent);"></div>' +
+    '<div style="position: absolute; left: 88px; bottom: 74px; right: 88px; display: flex; flex-direction: column; gap: 16px;">' +
+      '<div style="display: flex; align-items: center; gap: 18px;">' +
+        '<div style="width: 8px; height: 30px; background: var(--ac, #e5312b);"></div>' +
+        '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 25px; letter-spacing: .3em; color: var(--ac, #e5312b); text-transform: uppercase;">' + esc(meta.short) + '</div>' +
+      '</div>' +
+      '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 96px; line-height: .94; letter-spacing: -.015em; text-wrap: balance;">' + esc(meta.name) + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function splitView(g, btns) {
+  return '' +
+  '<div style="position: absolute; inset: 0; display: grid; grid-template-columns: 1400px 1px 1fr;">' +
+    '<div style="position: relative; overflow: hidden;">' +
+      '<div style="position: absolute; inset: 0; background: var(--art-bg, repeating-linear-gradient(135deg, #15151a 0 18px, #101014 18px 36px));"></div>' +
+      '<div style="position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 12px;">' +
+        '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 20px; letter-spacing: .34em; color: #55555e; text-transform: uppercase;">marquee art</div>' +
+        '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 16px; color: #3a3a42;">' + esc(artPathLabel(g, 'split')) + '</div>' +
+      '</div>' +
+      artImg(artSrc(g, 'split')) +
+      videoHTML(g) +
+      '<div style="position: absolute; top: -20%; left: 0; width: 260px; height: 140%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.05), transparent); animation: om-sweep var(--sweep-dur, 14s) linear infinite; opacity: var(--sweep-op, 1); pointer-events: none;"></div>' +
+      '<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 280px; background: linear-gradient(to top, rgba(8,8,10,.97) 14%, transparent);"></div>' +
+      '<div style="position: absolute; left: 72px; bottom: 60px; right: 72px; display: flex; flex-direction: column; gap: 12px;">' +
+        '<div style="display: flex; align-items: center; gap: 14px;">' +
+          '<div style="width: 7px; height: 22px; background: var(--ac, #e5312b);"></div>' +
+          '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 20px; letter-spacing: .3em; color: var(--ac, #e5312b); text-transform: uppercase;">' + esc(g.systemShort) + '</div>' +
+        '</div>' +
+        logoHTML(g, 96) + titleHTML(g, 'font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 74px; line-height: .96; letter-spacing: -.012em;') +
+        '<div style="font-size: 22px; letter-spacing: .12em; color: #8b8b93; text-transform: uppercase;">' + esc(metaLine(g)) + '</div>' +
+        descHTML(g, 21, 2) +
+      '</div>' +
+    '</div>' +
+    '<div style="background: rgba(255,255,255,.09);"></div>' +
+    '<div style="padding: 60px 72px; display: flex; flex-direction: column; gap: 40px; justify-content: center; min-width: 0;">' +
+      '<div style="display: flex; align-items: baseline; gap: 20px;">' +
+        '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 36px; letter-spacing: .18em;">PLAYER 1</div>' +
+        '<div style="font-size: 21px; letter-spacing: .22em; color: #7b7b84; text-transform: uppercase;">Controls</div>' +
+      '</div>' +
+      '<div style="display: flex; align-items: center; gap: 60px;">' +
+        '<div style="display: flex; flex-direction: column; align-items: center; gap: 18px; flex: none;">' +
+          '<div style="position: relative; width: 216px; height: 216px; display: grid; place-items: center;">' +
+            '<div style="position: absolute; inset: 0; border-radius: 50%; border: 2px dashed rgba(255,255,255,.13);"></div>' +
+            '<div style="position: absolute; width: 152px; height: 152px; border-radius: 50%; background: radial-gradient(circle at 34% 26%, #75757f, #26262c 62%, #131317); box-shadow: inset 0 2px 6px rgba(255,255,255,.14);"></div>' +
+            '<div style="position: relative; width: 106px; height: 106px; border-radius: 50%; background: radial-gradient(circle at 34% 26%, #ff7a70, #d8221c 56%, #8b0f0b); box-shadow: 0 14px 30px rgba(0,0,0,.6), inset 0 -10px 20px rgba(0,0,0,.35);"></div>' +
+          '</div>' +
+          '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 25px; text-align: center; line-height: 1.15; max-width: 230px;">' + esc(g.stick) + '</div>' +
+        '</div>' +
+        '<div style="display: grid; grid-template-columns: repeat(3, 164px); gap: 26px 44px;">' +
+          btns.map(b => '' +
+            '<div style="display: flex; flex-direction: column; align-items: center; gap: 10px;">' +
+              '<div style="width: 164px; height: 164px; border-radius: 50%; background: ' + esc(b.fill) + '; box-shadow: 0 14px 28px rgba(0,0,0,.5), inset 0 -10px 20px rgba(0,0,0,.3), inset 0 5px 12px rgba(255,255,255,.2); display: grid; place-items: center; padding: 12px; text-align: center;">' +
+                '<span style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: ' + esc(b.sizeLg) + '; line-height: 1.06; color: ' + esc(b.fg) + '; white-space: pre-line; text-shadow: 0 2px 6px rgba(0,0,0,.5);">' + esc(b.face) + '</span>' +
+              '</div>' +
+              '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 20px; line-height: 1.1; color: #c3c3ca; text-align: center; white-space: pre-line;">' + esc(b.sub) + '</div>' +
+            '</div>').join('') +
+        '</div>' +
+      '</div>' +
+      '<div style="font-size: 21px; color: #7b7b84; letter-spacing: .01em; min-height: 26px;">' + esc(g.note || '') + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function tripleView(g, btns) {
+  return '' +
+  '<div style="position: absolute; inset: 0; display: grid; grid-template-columns: 640px 1px 1fr 1px 880px;">' +
+    '<div style="padding: 56px 48px; display: flex; flex-direction: column; gap: 26px; justify-content: center; min-width: 0;">' +
+      '<div style="position: relative; height: 300px; border-radius: 4px; overflow: hidden; background: var(--art-bg, repeating-linear-gradient(135deg, #15151a 0 18px, #101014 18px 36px)); display: grid; place-items: center; align-content: center; gap: 10px;">' +
+        '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 17px; letter-spacing: .3em; color: #55555e; text-transform: uppercase;">marquee art</div>' +
+        '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 14px; color: #3a3a42;">' + esc(artPathLabel(g, 'triple')) + '</div>' +
+        artImg(artSrc(g, 'triple')) +
+        videoHTML(g) +
+      '</div>' +
+      '<div style="display: flex; flex-direction: column; gap: 10px;">' +
+        '<div style="display: flex; align-items: center; gap: 12px;">' +
+          '<div style="width: 6px; height: 18px; background: var(--ac, #e5312b);"></div>' +
+          '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 17px; letter-spacing: .3em; color: var(--ac, #e5312b); text-transform: uppercase;">' + esc(g.systemShort) + '</div>' +
+        '</div>' +
+        logoHTML(g, 60) + titleHTML(g, 'font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 46px; line-height: 1; letter-spacing: -.01em; text-wrap: balance;') +
+        '<div style="font-size: 19px; letter-spacing: .1em; color: #8b8b93; text-transform: uppercase;">' + esc(metaLine(g)) + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div style="background: rgba(255,255,255,.09);"></div>' +
+    '<div style="padding: 56px 56px; display: flex; flex-direction: column; gap: 30px; justify-content: center; min-width: 0;">' +
+      '<div style="display: flex; align-items: baseline; gap: 16px;">' +
+        '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 28px; letter-spacing: .18em;">PLAYER 1</div>' +
+        '<div style="font-size: 18px; letter-spacing: .22em; color: #7b7b84; text-transform: uppercase;">Game Controls</div>' +
+      '</div>' +
+      '<div style="display: flex; align-items: center; gap: 44px;">' +
+        '<div style="display: flex; flex-direction: column; align-items: center; gap: 14px; flex: none;">' +
+          '<div style="position: relative; width: 168px; height: 168px; display: grid; place-items: center;">' +
+            '<div style="position: absolute; inset: 0; border-radius: 50%; border: 2px dashed rgba(255,255,255,.13);"></div>' +
+            '<div style="position: absolute; width: 118px; height: 118px; border-radius: 50%; background: radial-gradient(circle at 34% 26%, #75757f, #26262c 62%, #131317); box-shadow: inset 0 2px 6px rgba(255,255,255,.14);"></div>' +
+            '<div style="position: relative; width: 82px; height: 82px; border-radius: 50%; background: radial-gradient(circle at 34% 26%, #ff7a70, #d8221c 56%, #8b0f0b); box-shadow: 0 12px 24px rgba(0,0,0,.6), inset 0 -8px 16px rgba(0,0,0,.35);"></div>' +
+          '</div>' +
+          '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 20px; text-align: center; line-height: 1.15; max-width: 180px;">' + esc(g.stick) + '</div>' +
+        '</div>' +
+        '<div style="display: grid; grid-template-columns: repeat(3, 128px); gap: 22px 34px;">' +
+          btns.map(b => '' +
+            '<div style="display: flex; flex-direction: column; align-items: center; gap: 8px;">' +
+              '<div style="width: 128px; height: 128px; border-radius: 50%; background: ' + esc(b.fill) + '; box-shadow: 0 12px 24px rgba(0,0,0,.5), inset 0 -8px 16px rgba(0,0,0,.3), inset 0 4px 10px rgba(255,255,255,.2); display: grid; place-items: center; padding: 10px; text-align: center;">' +
+                '<span style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: ' + esc(b.sizeSm) + '; line-height: 1.05; color: ' + esc(b.fg) + '; white-space: pre-line; text-shadow: 0 2px 6px rgba(0,0,0,.5);">' + esc(b.face) + '</span>' +
+              '</div>' +
+              '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 16px; line-height: 1.1; color: #c3c3ca; text-align: center; white-space: pre-line;">' + esc(b.sub) + '</div>' +
+            '</div>').join('') +
+        '</div>' +
+      '</div>' +
+      '<div style="font-size: 18px; color: #7b7b84; min-height: 22px;">' + esc(g.note || '') + '</div>' +
+    '</div>' +
+    '<div style="background: rgba(255,255,255,.09);"></div>' +
+    '<div id="hkpad" style="padding: 30px 34px; display: flex; flex-direction: column; gap: 16px; justify-content: center; background: #0d0d10; min-width: 0;">' +
+      '<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 4px;">' +
+        '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 26px; letter-spacing: .18em;">HOTKEYS</div>' +
+        '<div style="display: flex; align-items: center; gap: 10px;">' +
+          '<div id="linkdot" style="width: 9px; height: 9px; border-radius: 50%; background: #33333b;"></div>' +
+          '<div id="linklabel" style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 13px; letter-spacing: .04em; color: #5c5c65;"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div id="hkgrid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 11px;">' +
+        hotkeyList().map(h => hotkeyTile(h)).join('') +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* A hotkey tile in its resting state; paintHotkeys() drives the pressed look
+   in place so a keypress never rebuilds (and re-fetches) the artwork. */
+function hotkeyTile(h) {
+  const s = hotkeyStyle(false);
+  return '' +
+  '<div class="hk" style="display: flex; align-items: center; gap: 14px; padding: 0 16px; height: 78px; border-radius: 8px; cursor: pointer; background: ' + s.bg + '; border: 1px solid ' + s.bd + '; box-shadow: ' + s.shadow + '; transform: ' + s.press + '; transition: transform .07s ease, box-shadow .07s ease, background .18s ease; min-width: 0;">' +
+    '<div class="hk-key" style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 19px; color: ' + s.keyFg + '; background: rgba(0,0,0,.34); border: 1px solid rgba(255,255,255,.09); border-radius: 5px; min-width: 92px; padding: 8px 6px; text-align: center; flex: none;">' + esc(h.key || (h.combo || []).join(' / ')) + '</div>' +
+    '<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">' +
+      '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 600; font-size: 23px; color: #f2f2f4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + esc(h.label) + '</div>' +
+      '<div style="font-size: 14px; color: #6a6a73; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + esc(h.desc) + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function hotkeyStyle(on) {
+  return {
+    keyFg: on ? '#0a0a0c' : 'var(--ac, #e5312b)',
+    bg: on ? accent() : 'linear-gradient(#212127, #16161a)',
+    bd: on ? 'transparent' : 'rgba(255,255,255,.09)',
+    shadow: on ? 'inset 0 3px 10px rgba(0,0,0,.4)' : '0 3px 0 #08080a, 0 7px 14px rgba(0,0,0,.45)',
+    press: on ? 'translateY(3px)' : 'translateY(0)'
+  };
+}
+
+/* ------------------------------------------------------------------ render */
+
+function render() {
+  if (!state.ready) return;
+
+  if (state.systemRow) {
+    viewhost.innerHTML = systemView(state.systemRow);
+    const img = viewhost.querySelector('img.art-img');
+    if (img) img.onerror = () => { img.style.display = 'none'; };
+    pillsEl.innerHTML = '';                  // no views on a system splash
+    renderDemo(resolveGame(state.gameId, state.overrides));
+    paint();
+    fit();
+    return;
+  }
+
+  const g = resolveGame(state.gameId, state.overrides);
+  const view = currentView(g);
+  const btns = resolveButtons(g).map(b => ({
+    ...b,
+    face: b.glyph || b.label,
+    sub: b.glyph ? b.label : '',
+    sizeLg: b.glyph ? Math.round(58 * b.scale) + 'px' : '26px',
+    sizeSm: b.glyph ? Math.round(46 * b.scale) + 'px' : '21px'
+  }));
+
+  viewhost.innerHTML =
+      view === 'marquee' ? marqueeView(g, btns)
+    : view === 'split' ? splitView(g, btns)
+    : view === 'triple' ? tripleView(g, btns)
+    : '';
+
+  // A missing image must never cover the design's placeholder block.
+  viewhost.querySelectorAll('img.art-img').forEach(img => {
+    img.onerror = () => { img.style.display = 'none'; };
+  });
+
+  // A logo stands in for the title, so a logo that fails to load has to put
+  // the title back. A marquee missing its artwork still reads; a marquee with
+  // no name on it does not.
+  viewhost.querySelectorAll('img.logo-img').forEach(img => {
+    img.onerror = () => {
+      img.remove();
+      viewhost.querySelectorAll('.title-text').forEach(t => { t.style.display = ''; });
+    };
+  });
+
+  // Video snaps degrade the same way art does: a codec Chromium lacks, or a
+  // file that moved, leaves the still art underneath showing.
+  viewhost.querySelectorAll('video.art-vid').forEach(vid => {
+    vid.onerror = () => { vid.remove(); };
+    // Autoplay can still be refused even muted; a marquee cannot ask for a
+    // click, so a refusal just means the still art keeps the panel.
+    const started = vid.play();
+    if (started && started.catch) started.catch(() => { vid.remove(); });
+  });
+
+  const pad = document.getElementById('hkpad');
+  if (pad) pad.addEventListener('click', e => e.stopPropagation());
+  const tiles = viewhost.querySelectorAll('#hkgrid > .hk');
+  const keys = hotkeyList();
+  tiles.forEach((tile, i) => {
+    const h = keys[i];
+    if (!h) return;
+    tile.addEventListener('click', e => { e.stopPropagation(); send(h); });
+  });
+  paintHotkeys();
+
+  renderPills(view);
+  renderDemo(g);
+  paint();
+  fit();
+}
+
+function renderPills(view) {
+  const list = viewList();
+  pillsEl.innerHTML = list.map(v => {
+    const on = v.id === view;
+    return '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; padding: 7px 14px; border-radius: 2px; cursor: pointer; background: ' +
+      (on ? esc(accent()) : 'rgba(255,255,255,.04)') + '; color: ' + (on ? '#0a0a0c' : '#8b8b93') +
+      '; border: 1px solid ' + (on ? 'transparent' : 'rgba(255,255,255,.10)') + ';">' + esc(v.name) + '</div>';
+  }).join('');
+  [...pillsEl.children].forEach((el, i) => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      state.view = list[i].id;
+      render();
+    });
+  });
+}
+
+function renderDemo(g) {
+  const games = getLibrary().games.slice(0, 12);
+  demoEl.innerHTML =
+    '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 11px; letter-spacing: .2em; color: #43434b; text-transform: uppercase; margin-right: 6px;">demo</div>' +
+    games.map(gm => {
+      const on = gm.id === g.id;
+      return '<div style="font-family: ui-monospace, \'SF Mono\', Menlo, monospace; font-size: 12px; letter-spacing: .06em; padding: 6px 10px; border-radius: 2px; cursor: pointer; background: ' +
+        (on ? 'rgba(255,255,255,.09)' : 'transparent') + '; color: ' + (on ? '#d8d8de' : '#55555e') +
+        '; border: 1px solid rgba(255,255,255,.07);">' + esc(gm.id) + '</div>';
+    }).join('');
+  [...demoEl.children].slice(1).forEach((el, i) => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      state.gameId = games[i].id;
+      state.view = null;
+      render();
+    });
+  });
+}
+
+/* The pressed / ok / err flash, repainted in place. */
+function paintHotkeys() {
+  const grid = document.getElementById('hkgrid');
+  if (!grid) return;
+  const keys = hotkeyList();
+  [...grid.children].forEach((tile, i) => {
+    const h = keys[i];
+    if (!h) return;
+    const s = hotkeyStyle(state.pressed === h.id);
+    tile.style.background = s.bg;
+    tile.style.borderColor = s.bd;
+    tile.style.boxShadow = s.shadow;
+    tile.style.transform = s.press;
+    const chip = tile.querySelector('.hk-key');
+    if (chip) chip.style.color = s.keyFg;
+  });
+  const dot = document.getElementById('linkdot');
+  const label = document.getElementById('linklabel');
+  const flash = state.flash;
+  if (dot) dot.style.background = flash === 'ok' ? '#3faa5c' : flash === 'err' ? '#e0353a' : '#33333b';
+  if (label) {
+    label.textContent = flash === 'ok' ? 'sent'
+      : flash === 'err' ? 'no response'
+      : (state.overrides.endpoint || DEFAULT_ENDPOINT);
+  }
+}
+
+/* --------------------------------------------------------------- hotkey tx */
+// Tapping a hotkey sends the real keystroke to the machine. Two transports:
+// window.batoceraSendKey(payload) if the host page defines it, else POST to
+// the endpoint set in the admin.
+
+function send(hk) {
+  const ov = state.overrides;
+  const payload = { id: hk.id, key: hk.key, label: hk.label };
+  clearTimeout(flashTimer);
+  state.pressed = hk.id;
+  state.flash = null;
+  paintHotkeys();
+
+  const done = res => {
+    clearTimeout(flashTimer);
+    state.pressed = null;
+    state.flash = res;
+    paintHotkeys();
+    flashTimer = setTimeout(() => { state.flash = null; paintHotkeys(); }, 1600);
+  };
+
+  if (typeof window.batoceraSendKey === 'function') {
+    try { window.batoceraSendKey(payload); done('ok'); } catch (e) { done('err'); }
+    return;
+  }
+  fetch(ov.endpoint || DEFAULT_ENDPOINT, {
+    method: 'POST', mode: 'cors', keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(r => done(r.ok ? 'ok' : 'err')).catch(() => done('err'));
+}
+
+/* ------------------------------------------------------------------- input */
+
+function cycle(step) {
+  if (!state.ready) return;
+  const g = resolveGame(state.gameId, state.overrides);
+  const ids = viewList().map(v => v.id);
+  if (!ids.length) return;
+  const cur = ids.indexOf(currentView(g));
+  state.view = ids[(cur + step + ids.length) % ids.length];
+  render();
+}
+
+stage.addEventListener('click', () => {
+  cycle(1);
+  hintEl.style.opacity = '0';
+});
+
+window.addEventListener('keydown', e => {
+  if (!state.ready) return;
+  if (e.key === 'ArrowRight' || e.key === ' ') cycle(1);
+  if (e.key === 'ArrowLeft') cycle(-1);
+});
+
+window.addEventListener('resize', fit);
+
+/* --------------------------------------------------------------------- SSE */
+// State events follow the cabinet; config events are the new overrides object
+// verbatim. Same reconnect policy as public/dev.html.
+
+function onState(st) {
+  const target = st.mode === 'game' ? st.game : st.selected;
+  if (!target) return;                       // attract: hold what we show
+  if (!target.rom) {
+    // System row: show the system splash (user request — mirror the ES
+    // carousel). The daemon resolves the theme logo when one exists.
+    const art = st.art || {};
+    state.systemRow = {
+      system: target.system,
+      name: art.name || target.name || target.system,
+      logoUrl: art.kind === 'file' ? art.url : ''
+    };
+    render();
+    return;
+  }
+  const g = gameByRom(target.system, target.rom);
+  // Prime the description cache from the frame we already have. An absent
+  // st.desc means the gamelist has none, so cache the empty answer too and
+  // save scrapedDesc a fetch that would come back empty.
+  if (g) descCache[g.id] = st.desc || '';
+  const changed = g && g.id !== state.gameId;
+  state.systemRow = null;                    // a game outranks the splash
+  if (g && changed) {
+    state.gameId = g.id;
+    state.view = urlView; // a tapped view is stale now; a ?view= pin is not
+  }
+  render();
+}
+
+let backoff = 500;
+function connect() {
+  const es = new EventSource('/events');
+  es.addEventListener('open', () => { backoff = 500; });
+  es.addEventListener('state', e => {
+    try { onState(JSON.parse(e.data)); } catch (err) { /* malformed frame */ }
+  });
+  es.addEventListener('config', e => {
+    try {
+      const data = JSON.parse(e.data);
+      state.overrides = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+      render();
+    } catch (err) { /* malformed frame */ }
+  });
+  es.addEventListener('error', () => {
+    es.close();
+    setTimeout(connect, backoff + Math.random() * 250);
+    backoff = Math.min(backoff * 2, 5000);
+  });
+}
+
+/* -------------------------------------------------------------------- boot */
+
+observe();
+fit();
+paint();
+setTimeout(() => { hintEl.style.opacity = '0'; }, 5000);
+
+(async function boot() {
+  await loadLibrary();
+  state.overrides = await fetchOverrides();
+  const lib = getLibrary();
+  state.gameId = params.get('game') || (lib.games[0] ? lib.games[0].id : null);
+  state.ready = true;
+  render();
+
+  // Integration hook: Batocera's game-start script can call this.
+  window.setMarqueeGame = (id, view) => {
+    state.gameId = id;
+    state.view = view || null;
+    render();
+  };
+
+  if (sse) connect();
+})();
+</script>
+</body>
+</html>

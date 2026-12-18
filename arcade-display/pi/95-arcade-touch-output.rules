@@ -1,0 +1,5 @@
+# Match the installed panel's 180-degree output transform. This Cage/wlroots
+# build does not map WL_OUTPUT, so rotate in libinput instead. For normal
+# orientation replace the matrix with "1 0 0 0 1 0" as well as changing the
+# display transform. Do not combine this with an output-mapped touch transform.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*generic ft5x06*", ENV{WL_OUTPUT}="", ENV{LIBINPUT_CALIBRATION_MATRIX}="-1 0 1 0 -1 1"

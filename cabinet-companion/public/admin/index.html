@@ -1,0 +1,2496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>marquee admin</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+  html, body { margin: 0; padding: 0; background: #0a0a0c; }
+  a { color: #e5312b; text-decoration: none; }
+  a:hover { color: #ff6a60; }
+  input, select, textarea { font-family: inherit; box-sizing: border-box; }
+  input::placeholder { color: #4e4e57; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #26262c; border-radius: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  /* The unset star is deliberately quiet in a 47-row list, so it announces
+     itself on hover instead — otherwise there is no hint it can be clicked. */
+  .favstar:hover { color: #f0c020 !important; transform: scale(1.25); }
+  /* A tag chip is two controls in one strip: the label filters, the × deletes.
+     Only hover can tell them apart, and only CSS can do hover — the accent is
+     how the destructive half announces itself before it is clicked. */
+  .tagx:hover { color: #ff6a60 !important; background: rgba(229,49,43,.14); }
+</style>
+</head>
+<body>
+
+<div style="height: 100vh; min-width: 1440px; display: grid; grid-template-rows: 62px 1fr; background: #0a0a0c; color: #e8e8ec; font-family: 'Space Grotesk', system-ui, sans-serif; overflow: hidden;">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid rgba(255,255,255,.08); background: #0d0d10;">
+    <div style="display: flex; align-items: center; gap: 14px;">
+      <div style="width: 7px; height: 20px; background: #e5312b;"></div>
+      <div style="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 17px; letter-spacing: .2em;">MARQUEE ADMIN</div>
+      <div style="font-size: 12px; letter-spacing: .14em; color: #5c5c65; text-transform: uppercase;">Batocera &middot; 2560 &times; 720</div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <div id="saved" style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; color: #5c5c65; letter-spacing: .06em; margin-right: 6px;"></div>
+      <a href="/marquee/" target="_blank" style="font-size: 13px; letter-spacing: .1em; text-transform: uppercase; padding: 8px 14px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #b9b9c1;">Open marquee</a>
+      <div id="resetall" style="font-size: 13px; letter-spacing: .1em; text-transform: uppercase; padding: 8px 14px; border: 1px solid rgba(229,49,43,.4); border-radius: 3px; color: #e5312b; cursor: pointer;">Reset all</div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 268px minmax(560px, 1fr) 560px; min-height: 0; min-width: 1440px; overflow-x: auto;">
+
+    <div id="nav" style="border-right: 1px solid rgba(255,255,255,.08); overflow-y: auto; padding: 20px 0 40px; background: #0c0c0f;"></div>
+
+    <div id="editor" style="overflow-y: auto; padding: 32px 40px 64px; min-width: 0;"></div>
+
+    <div style="border-left: 1px solid rgba(255,255,255,.08); background: #0c0c0f; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 20px;">
+      <div style="display: flex; align-items: baseline; justify-content: space-between;">
+        <div style="font-size: 11px; letter-spacing: .24em; color: #6f6f79; text-transform: uppercase;">Live preview</div>
+        <div id="pvgid" style="font-size: 11px; color: #4e4e57; font-family: ui-monospace, monospace;"></div>
+      </div>
+      <div id="pvlist" style="display: flex; flex-direction: column; gap: 20px;"></div>
+      <div style="font-size: 12px; color: #4e4e57; line-height: 1.5; border-top: 1px solid rgba(255,255,255,.07); padding-top: 16px;">Changes save to the cabinet daemon as you make them. Point Batocera's second screen at <span style="font-family: ui-monospace, monospace; color: #8b8b93;">/marquee/</span> and it reads the same store.</div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+'use strict';
+import {
+  BUTTON_ORDER, VIEWS, HOTKEYS, DEFAULT_ENDPOINT, CONTROLLERS, ARCADE_RED,
+  buttonSkin, resolveButtons, resolveGame,
+  SYSTEM_DEFAULTS, GENERIC_SYSTEM_DEFAULT,
+  BACKDROPS, SCANLINES, SWEEPS, DRIFTS, ACCENTS, DEFAULT_STYLE,
+  loadLibrary, getLibrary, gameById, fetchOverrides, putOverrides, setFavorite,
+  loadMeta, mediaUrl, MEDIA_KINDS, pushToES, ES_FIELD_MAP,
+  keyEventToHotkey, hotkeyIsSendable, hotkeyModifiers, isModifierKeyEvent
+} from '../shared/marquee-data.js';
+
+/* ------------------------------------------------------------------ state */
+// The design's component state, verbatim. `m` (its data module) is our static
+// import plus the library loaded at boot, so it is not carried in state.
+
+const state = {
+  ready: false,
+  ov: {},
+  sel: { kind: 'game', id: null },
+  sysId: null,
+  stamp: 0,
+  saved: '',
+  drag: null,
+  dropOn: null,
+  filter: '',       // nav search box
+  favOnly: false,   // nav: show only ES favorites
+  tagFilter: '',    // nav: show only games carrying this tag ('' = off)
+  tagDraft: '',     // the half-typed tag in the editor's Add box…
+  tagDraftFor: null,// …and the game it belongs to (see tagsBlockHTML)
+  meta: {},         // gameId -> the /meta record, once fetched (see ensureMeta)
+  hkCap: null,      // hotkeys editor: index of the row armed for key capture
+  hkMods: '',       // …the modifiers held right now, shown while we wait
+  hkMsg: ''         // …and the complaint if the last press was unsendable
+};
+
+/* ----------------------------------------------------------------- helpers */
+
+const esc = s => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+// Handler table for one render pass. Markup carries data-h="<index>"; bind()
+// walks the fresh DOM and attaches the real listeners. This is the vanilla
+// stand-in for the design runtime's inline onClick/onDrop props.
+let H = [];
+function h(map) { H.push(map); return ' data-h="' + (H.length - 1) + '"'; }
+
+function bind(host) {
+  host.querySelectorAll('[data-h]').forEach(el => {
+    const rec = H[Number(el.getAttribute('data-h'))];
+    if (!rec) return;
+    for (const type in rec) if (rec[type]) el.addEventListener(type, rec[type]);
+  });
+}
+
+// Text fields commit on `change`, exactly like the reference's onChange. The
+// mutation is pushed to the next macrotask so the browser finishes moving
+// focus (Tab) before render() rebuilds the pane; render() then restores the
+// caret onto whatever field is active by then.
+function deferred(fn) {
+  return e => {
+    const v = e.target.value;
+    setTimeout(() => fn(v), 0);
+  };
+}
+
+function chip(on) {
+  return on
+    ? { bg: 'rgba(229,49,43,.10)', bd: 'rgba(229,49,43,.55)', fg: '#ff6a60' }
+    : { bg: '#0e0e12', bd: 'rgba(255,255,255,.09)', fg: '#c3c3ca' };
+}
+
+function presetFor(id) { return CONTROLLERS[id] || CONTROLLERS.arcade; }
+
+function sysController(sysId) {
+  const sov = (state.ov.systems || {})[sysId] || {};
+  return sov.controller || (SYSTEM_DEFAULTS[sysId] || GENERIC_SYSTEM_DEFAULT).controller || 'arcade';
+}
+
+function swatchFor(id) {
+  const p = presetFor(id);
+  const first = Object.keys(p.keys)[0];
+  return buttonSkin(first ? p.keys[first].fill : ARCADE_RED);
+}
+
+function viewList() {
+  return (state.ov.views && state.ov.views.length) ? state.ov.views : VIEWS;
+}
+
+function hotkeyList() {
+  return state.ov.hotkeys || HOTKEYS;
+}
+
+function currentGameId() {
+  const lib = getLibrary();
+  if (state.sel.kind === 'game' && state.sel.id) return state.sel.id;
+  return lib.games[0] ? lib.games[0].id : '';
+}
+
+/* ------------------------------------------------------------------- store */
+// Replaces the design's browser-local commit. The daemon is the store, so the
+// "saving… / saved" label is a real round trip and a failure has to be said
+// out loud. The debounce is the design's 450 ms, moved behind the PUT.
+
+let saveSeq = 0;
+let saveTimer = 0;
+
+function commit(next) {
+  state.ov = next;
+  state.saved = 'saving…';
+  render();
+  const seq = ++saveSeq;
+  putOverrides(next).then(ok => {
+    if (seq !== saveSeq) return;          // a newer commit owns the label now
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      if (seq !== saveSeq) return;
+      if (ok) {
+        state.saved = 'saved';
+        state.stamp = Date.now();         // only a real save reloads previews
+      } else {
+        state.saved = 'not saved — daemon unreachable';
+      }
+      render();
+    }, 450);
+  });
+}
+
+/* ----------------------------------------------------------------- patches */
+// Ported 1:1 from the reference. Every one reads state.ov at call time rather
+// than closing over a render-time snapshot — same result, minus the stale-
+// closure hazard the deferred text commits would otherwise inherit.
+
+function patchGame(id, patch) {
+  const ov = state.ov;
+  const games = { ...(ov.games || {}) };
+  games[id] = { ...(games[id] || {}), ...patch };
+  commit({ ...ov, games });
+}
+
+// The metadata editor's write path. Not patchGame(), because a merge cannot
+// express "no override": resolveGame does `{ ...base, ...ov }`, so an entry
+// carrying title:"" would blank the game's name on the marquee instead of
+// falling back to the scraped one. Emptying a metadata field therefore has to
+// DELETE the key, which is also what its Revert control does.
+//
+// Deliberately unlike the art fields further down (`art`, `artSplit`), where
+// the resolver reads `!== undefined` and an empty string is a value it acts on
+// — so there "" must survive a save. Not an inconsistency to tidy up.
+function patchGameMeta(id, key, value) {
+  const ov = state.ov;
+  const games = { ...(ov.games || {}) };
+  const entry = { ...(games[id] || {}) };
+  // Stored trimmed: the marquee lays these out as single lines, and a title
+  // that is one stray space would read as an override while looking blank.
+  const v = String(value == null ? '' : value).trim();
+  if (v) entry[key] = v; else delete entry[key];
+  games[id] = entry;
+  commit({ ...ov, games });
+}
+
+/* -------------------------------------------------------------------- tags */
+// Free-form labels the user invents — "two-player", "kids", "needs a spinner".
+// EmulationStation has no concept of them, so nothing here is ever pushed
+// anywhere: they live beside the metadata overrides as games[<id>].tags, an
+// array of strings the daemon stores verbatim and never interprets.
+
+const MAX_TAGS = 24;        // per game — a cabinet shelf, not a photo library
+const MAX_TAG_LEN = 32;     // long enough for "cabinet-favourite", short
+                            // enough that a row of chips still reads as chips
+
+// One spelling per tag, compared case-insensitively, and the FIRST spelling
+// the user typed is the one kept — otherwise the vocabulary silently drifts
+// into "Co-Op" and "co-op" being two different things. Order is insertion
+// order, never sorted: the order tags were added is the user's own sense of
+// which matters, and re-sorting under them reads as a bug.
+function normaliseTags(list) {
+  const out = [];
+  const seen = new Set();
+  (Array.isArray(list) ? list : []).forEach(raw => {
+    const t = String(raw == null ? '' : raw).trim().slice(0, MAX_TAG_LEN).trim();
+    if (!t) return;
+    const k = t.toLowerCase();
+    if (seen.has(k) || out.length >= MAX_TAGS) return;
+    seen.add(k);
+    out.push(t);
+  });
+  return out;
+}
+
+// Tolerant on read: the store is a JSON blob the daemon does not police, so a
+// hand-edited `tags: "co-op"` must degrade to "no tags", not to a crash.
+function gameTags(gid) {
+  const entry = (state.ov.games || {})[gid];
+  const tags = entry && entry.tags;
+  return Array.isArray(tags) ? tags : [];
+}
+
+// The single write path — every mutation below routes through here. Empty
+// deletes the key rather than storing [], the same convention patchGameMeta
+// follows and for the same reason: "no tags" and "someone cleared the tags"
+// should be the same state in the store, not two.
+function setGameTags(gid, list) {
+  const ov = state.ov;
+  const games = { ...(ov.games || {}) };
+  const entry = { ...(games[gid] || {}) };
+  const tags = normaliseTags(list);
+  if (tags.length) entry.tags = tags; else delete entry.tags;
+  games[gid] = entry;
+  commit({ ...ov, games });
+}
+
+// Commas split, so a pasted "co-op, 4-player, kids" lands as three tags and
+// typing a comma commits the word in front of it.
+function addGameTags(gid, text) {
+  const cur = gameTags(gid);
+  const have = new Set(cur.map(t => String(t).toLowerCase()));
+  const wanted = String(text == null ? '' : text).split(',')
+    .map(t => t.trim().slice(0, MAX_TAG_LEN).trim()).filter(Boolean);
+  if (!wanted.length) return;
+
+  const fresh = wanted.filter(t => !have.has(t.toLowerCase()));
+  // A duplicate is a no-op, but a silent no-op looks like a dropped keystroke
+  // — so it gets said out loud in the header slot this page already uses for
+  // "what just happened".
+  if (!fresh.length) {
+    state.saved = '“' + wanted[0] + '” is already tagged here';
+    render();
+    return;
+  }
+  if (cur.length >= MAX_TAGS) {
+    state.saved = MAX_TAGS + ' tags is the limit for one game';
+    render();
+    return;
+  }
+  setGameTags(gid, cur.concat(fresh));
+}
+
+function removeGameTag(gid, tag) {
+  const k = String(tag).toLowerCase();
+  setGameTags(gid, gameTags(gid).filter(t => String(t).toLowerCase() !== k));
+}
+
+// Every tag in the store with a use count, most-used first. This is what makes
+// suggestions worth having: one vocabulary, instead of "2player", "2-player"
+// and "two player" accumulating across three sessions. Sort is stable, so ties
+// keep first-seen order and the row does not reshuffle as counts even out.
+function tagUsage() {
+  const seen = new Map();                  // lowercase key -> { tag, n }
+  const games = state.ov.games || {};
+  Object.keys(games).forEach(id => {
+    const entry = games[id];
+    const list = (entry && Array.isArray(entry.tags)) ? entry.tags : [];
+    list.forEach(t => {
+      const k = String(t).toLowerCase();
+      const rec = seen.get(k);
+      if (rec) rec.n++; else seen.set(k, { tag: String(t), n: 1 });
+    });
+  });
+  return [...seen.values()].sort((a, b) => b.n - a.n);
+}
+
+function patchGameButton(id, key, val) {
+  const ov = state.ov;
+  const games = { ...(ov.games || {}) };
+  const cur = games[id] || {};
+  games[id] = { ...cur, buttons: { ...(cur.buttons || {}), [key]: val } };
+  commit({ ...ov, games });
+}
+
+function patchGameMap(id, patch) {
+  const ov = state.ov;
+  const games = { ...(ov.games || {}) };
+  const cur = games[id] || {};
+  const resolved = resolveGame(id, ov).map;
+  games[id] = { ...cur, map: { ...resolved, ...(cur.map || {}), ...patch } };
+  commit({ ...ov, games });
+}
+
+function patchSystem(sysId, patch) {
+  const ov = state.ov;
+  const systems = { ...(ov.systems || {}) };
+  systems[sysId] = { ...(systems[sysId] || {}), ...patch };
+  commit({ ...ov, systems });
+}
+
+function patchSystemButton(sysId, key, val) {
+  const ov = state.ov;
+  const systems = { ...(ov.systems || {}) };
+  const cur = systems[sysId] || {};
+  systems[sysId] = { ...cur, buttons: { ...(cur.buttons || {}), [key]: val } };
+  commit({ ...ov, systems });
+}
+
+function patchSystemMap(sysId, patch) {
+  const ov = state.ov;
+  const systems = { ...(ov.systems || {}) };
+  const cur = systems[sysId] || {};
+  const def = presetFor(sysController(sysId)).map || {};
+  systems[sysId] = { ...cur, map: { ...def, ...(cur.map || {}), ...patch } };
+  commit({ ...ov, systems });
+}
+
+/* ------------------------------------------------------- drag & drop mapping */
+// The dropOn ring is painted in place instead of through render(): rebuilding
+// the pane under a live HTML5 drag destroys the element the browser is about
+// to fire `drop` on. Visually identical, and the drag survives.
+
+function paintDropRing() {
+  const host = document.getElementById('editor');
+  if (!host) return;
+  host.querySelectorAll('[data-slot]').forEach(el => {
+    el.style.outline = el.getAttribute('data-slot') === state.dropOn
+      ? '2px solid #e5312b' : '2px solid transparent';
+  });
+}
+
+function dragKeyProps(keyId) {
+  return {
+    dragstart: e => {
+      e.dataTransfer.effectAllowed = 'copyMove';
+      e.dataTransfer.setData('text/plain', keyId);
+      state.drag = { kind: 'key', id: keyId };
+    }
+  };
+}
+
+function dropProps(pos, writeMap, readMap) {
+  return {
+    dragstart: e => {
+      e.dataTransfer.effectAllowed = 'copyMove';
+      e.dataTransfer.setData('text/plain', pos);
+      state.drag = { kind: 'btn', pos };
+    },
+    dragover: e => {
+      e.preventDefault();
+      if (state.dropOn !== pos) { state.dropOn = pos; paintDropRing(); }
+    },
+    dragleave: () => {
+      if (state.dropOn === pos) { state.dropOn = null; paintDropRing(); }
+    },
+    drop: e => {
+      e.preventDefault();
+      const d = state.drag;
+      state.drag = null;
+      state.dropOn = null;
+      paintDropRing();
+      if (!d) return;
+      if (d.kind === 'key') writeMap({ [pos]: d.id });
+      else if (d.pos !== pos) {
+        const cur = readMap();
+        writeMap({ [pos]: cur[d.pos] || '', [d.pos]: cur[pos] || '' });
+      }
+    },
+    click: () => writeMap({ [pos]: '' })
+  };
+}
+
+function padVals(ctl, writeMap) {
+  const faceIds = (ctl.face || []).map(f => f[0]);
+  const face = (ctl.face || []).map(f => {
+    const k = ctl.keys[f[0]];
+    if (!k) return null;
+    const size = f[3] || 34;
+    return {
+      glyph: k.glyph, fill: buttonSkin(k.fill), fg: k.fg,
+      x: f[1] + '%', y: f[2] + '%', size: size + 'px',
+      fs: Math.round(size * 0.42 * (k.scale || (k.glyph.length > 1 ? 0.68 : 1))) + 'px',
+      on: dragKeyProps(f[0])
+    };
+  }).filter(Boolean);
+  const shoulders = Object.keys(ctl.keys).filter(id => faceIds.indexOf(id) < 0).map(id => ({
+    glyph: ctl.keys[id].glyph, fill: buttonSkin(ctl.keys[id].fill), fg: ctl.keys[id].fg,
+    on: dragKeyProps(id)
+  }));
+  return {
+    face, shoulders, has: face.length > 0,
+    onCtlOver: e => e.preventDefault(),
+    onCtlDrop: e => {
+      e.preventDefault();
+      const d = state.drag;
+      state.drag = null;
+      state.dropOn = null;
+      paintDropRing();
+      if (d && d.kind === 'btn') writeMap({ [d.pos]: '' });
+    }
+  };
+}
+
+/* -------------------------------------------------------------- nav column */
+
+// A library of 47 games across 21 systems (plus things like Diablo's .mpq
+// data files, which ES lists as games) is a lot of scrolling. Substring match
+// on title, system and tags, plus a favourites-only toggle and a tag filter.
+// The three narrow together rather than override each other — "favourites,
+// tagged two-player, with 'street' in the name" is a reasonable thing to want.
+function navMatches(game, system) {
+  if (state.favOnly && !game.favorite) return false;
+
+  const tags = gameTags(game.id);
+  if (state.tagFilter) {
+    // Exact tag, not substring: this filter is set by clicking a chip, so the
+    // user picked a specific tag and "co-op" must not drag in "co-op-only".
+    const want = state.tagFilter.toLowerCase();
+    if (!tags.some(t => String(t).toLowerCase() === want)) return false;
+  }
+
+  const q = (state.filter || '').trim().toLowerCase();
+  if (!q) return true;
+  return game.title.toLowerCase().includes(q) ||
+    game.id.toLowerCase().includes(q) ||
+    system.name.toLowerCase().includes(q) ||
+    system.id.toLowerCase().includes(q) ||
+    // A tag is a name the user gave this game, so it belongs in the same box
+    // as the name the scraper gave it — typing "kids" should find them.
+    tags.some(t => String(t).toLowerCase().includes(q));
+}
+
+// Favorites live in EmulationStation, not in our overrides — the daemon
+// relays the toggle to ES's API. Optimistic UI would be wrong here: if ES is
+// down the star must not move, so we re-render only after ES agrees, and say
+// so in the header slot when it refuses.
+async function toggleFavorite(game) {
+  const wanted = !game.favorite;
+  const result = await setFavorite(game, wanted);
+  if (result.ok) {
+    state.saved = wanted ? 'favorited in EmulationStation' : 'unfavorited';
+  } else {
+    state.saved = result.error;
+  }
+  render();
+}
+
+function navHTML() {
+  const lib = getLibrary();
+  const sel = state.sel;
+  const row = (name, on, onClick) =>
+    `<div${h({ click: onClick })} style="padding: 8px 20px 8px 24px; font-size: 14px; cursor: pointer; border-left: 3px solid ${on ? '#e5312b' : 'transparent'}; background: ${on ? 'rgba(229,49,43,.10)' : 'transparent'}; color: ${on ? '#f2f2f4' : '#8b8b93'};` +
+    (name.wide ? '' : ' white-space: nowrap; overflow: hidden; text-overflow: ellipsis;') +
+    `">${name.star || ''}${esc(name.text)}</div>`;
+
+  // The star is a control, not just an indicator: clicking it toggles the
+  // favorite in EmulationStation itself. Dim (not invisible) when unset, so
+  // there is something to aim at; stopPropagation so it does not also select
+  // the game underneath.
+  const star = gm =>
+    `<span class="favstar"${h({ click: e => { e.stopPropagation(); toggleFavorite(gm); } })} ` +
+    `title="${gm.favorite ? 'Favorite in EmulationStation — click to unstar' : 'Click to favorite in EmulationStation'}" ` +
+    `style="display: inline-block; width: 15px; margin-left: -15px; padding-right: 4px; cursor: pointer; ` +
+    `color: ${gm.favorite ? '#f0c020' : '#4e4e57'}; font-size: 11px;">★</span>`;
+
+  let out = '<div style="padding: 0 20px 10px; font-size: 11px; letter-spacing: .24em; color: #4e4e57; text-transform: uppercase;">Games</div>';
+
+  // The filter box keeps its own id so focus and caret survive render().
+  out += '<div style="padding: 0 20px 12px; display: flex; flex-direction: column; gap: 8px;">' +
+    `<input type="text" data-field="nav-filter" value="${esc(state.filter || '')}" placeholder="Filter games…"` +
+    h({ input: e => { state.filter = e.target.value; render(); } }) +
+    ` style="width: 100%; ${TEXT_INPUT} padding: 8px 10px; font-size: 13px;" />` +
+    `<div${h({ click: () => { state.favOnly = !state.favOnly; render(); } })} ` +
+    `style="font-size: 11px; letter-spacing: .1em; text-transform: uppercase; padding: 6px 10px; border-radius: 3px; cursor: pointer; text-align: center; border: 1px solid ${state.favOnly ? 'rgba(240,192,32,.5)' : 'rgba(255,255,255,.10)'}; background: ${state.favOnly ? 'rgba(240,192,32,.10)' : 'transparent'}; color: ${state.favOnly ? '#f0c020' : '#6f6f79'};">` +
+    `★ Favorites only</div>` +
+    // The tag filter has no control of its own — it is set by clicking a chip
+    // in the editor, so its only job here is to be visibly ON and one click
+    // from OFF. Absent when unset rather than an empty slot, because a filter
+    // nobody has chosen should not take up room in a 21-system list.
+    (state.tagFilter
+      ? `<div${h({ click: () => { state.tagFilter = ''; render(); } })} ` +
+        'title="Clear the tag filter" ' +
+        'style="display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-radius: 3px; cursor: pointer; ' +
+        'border: 1px solid rgba(229,49,43,.45); background: rgba(229,49,43,.10); color: #ff6a60; ' +
+        'font-size: 11px; letter-spacing: .1em; text-transform: uppercase;">' +
+        '<span style="flex: none; color: #8b8b93; letter-spacing: .18em;">Tag</span>' +
+        `<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(state.tagFilter)}</span>` +
+        '<span style="flex: none; font-size: 13px; line-height: 1;">&times;</span></div>'
+      : '') +
+    '</div>';
+
+  let shown = 0;
+  lib.systems.filter(s => s.games.length).forEach(s => {
+    const games = s.games.filter(gm => navMatches(gm, s));
+    if (!games.length) return;
+    shown += games.length;
+    out += '<div style="margin-bottom: 6px;">' +
+      `<div style="padding: 8px 20px 4px; font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .18em; color: #6f6f79;">${esc(s.name)}</div>` +
+      games.map(gm => row(
+        { text: gm.title, star: star(gm) },
+        sel.kind === 'game' && sel.id === gm.id,
+        () => { state.sel = { kind: 'game', id: gm.id }; render(); }
+      )).join('') +
+      '</div>';
+  });
+
+  if (!shown) {
+    // An empty list with three filters live is a puzzle, so the message names
+    // the one the user is least likely to remember setting — the tag, which
+    // was set from another pane entirely.
+    let msg;
+    if (state.tagFilter) {
+      const q = (state.filter || '').trim();
+      msg = 'No ' + (state.favOnly ? 'favorited ' : '') +
+        'games tagged “' + esc(state.tagFilter) + '”' +
+        (q ? ' matching “' + esc(q) + '”' : '') +
+        '. Clear the tag above to widen the list.';
+    } else if (state.favOnly) {
+      msg = 'No favorites match. Star games in EmulationStation, or clear the filter.';
+    } else {
+      msg = 'Nothing matches that filter.';
+    }
+    out += '<div style="padding: 6px 20px 4px; font-size: 12px; color: #5c5c65; line-height: 1.5;">' +
+      msg + '</div>';
+  }
+
+  out += '<div style="padding: 22px 20px 10px; font-size: 11px; letter-spacing: .24em; color: #4e4e57; text-transform: uppercase;">Global</div>';
+  out += [
+    { key: 'system', name: 'System defaults' },
+    { key: 'hotkeys', name: 'Hotkeys' },
+    { key: 'views', name: 'Views' },
+    { key: 'look', name: 'Appearance' }
+  ].map(n => row(
+    { text: n.name, wide: true },
+    sel.kind === n.key,
+    () => { state.sel = { kind: n.key, id: null }; render(); }
+  )).join('');
+
+  return out;
+}
+
+/* ------------------------------------------------------- shared editor bits */
+
+const LABEL = 'font-size: 11px; letter-spacing: .24em; color: #6f6f79; text-transform: uppercase;';
+const TEXT_INPUT = 'background: #131317; border: 1px solid rgba(255,255,255,.11); border-radius: 3px; color: #e8e8ec;';
+
+function viewChoiceHTML(v, on, onClick) {
+  const c = chip(on);
+  return `<div${h({ click: onClick })} style="padding: 14px 16px; border-radius: 4px; cursor: pointer; border: 1px solid ${c.bd}; background: ${c.bg}; display: flex; flex-direction: column; gap: 5px;">` +
+    `<div style="font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 15px; color: ${c.fg};">${esc(v.name)}</div>` +
+    `<div style="font-size: 12px; color: #6f6f79; line-height: 1.35;">${esc(v.hint || '')}</div>` +
+  '</div>';
+}
+
+function controllerTabsHTML(currentId, onPick) {
+  return Object.keys(CONTROLLERS).map(id => {
+    const c = chip(id === currentId);
+    return `<div${h({ click: () => onPick(id) })} style="display: flex; align-items: center; gap: 8px; padding: 7px 13px 7px 8px; border-radius: 3px; font-size: 13px; cursor: pointer; border: 1px solid ${c.bd}; background: ${c.bg}; color: ${c.fg};">` +
+      `<span style="width: 16px; height: 16px; border-radius: 50%; background: ${esc(swatchFor(id))}; flex: none;"></span>${esc(CONTROLLERS[id].name)}</div>`;
+  }).join('');
+}
+
+function padHTML(pad, ctlName) {
+  return '<div style="flex: 1 1 250px; min-width: 0; display: flex; flex-direction: column; gap: 10px;">' +
+    `<div style="font-size: 10px; letter-spacing: .2em; color: #4e4e57; text-transform: uppercase;">${esc(ctlName)}</div>` +
+    `<div${h({ dragover: pad.onCtlOver, drop: pad.onCtlDrop })} style="display: flex; flex-direction: column; gap: 10px; background: #131317; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; padding: 14px;">` +
+      '<div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; min-height: 24px;">' +
+        pad.shoulders.map(sh =>
+          `<div draggable="true"${h(sh.on)} style="padding: 5px 11px; border-radius: 7px; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 12px; cursor: grab; background: ${esc(sh.fill)}; color: ${esc(sh.fg)};">${esc(sh.glyph)}</div>`
+        ).join('') +
+      '</div>' +
+      '<div style="position: relative; height: 128px; background: #1c1c21; border: 1px solid rgba(255,255,255,.06); border-radius: 64px / 46px;">' +
+        '<div style="position: absolute; left: 21%; top: 50%; transform: translate(-50%, -50%); width: 44px; height: 44px;">' +
+          '<div style="position: absolute; left: 0; top: 34%; width: 100%; height: 32%; background: #34343c; border-radius: 3px;"></div>' +
+          '<div style="position: absolute; top: 0; left: 34%; height: 100%; width: 32%; background: #34343c; border-radius: 3px;"></div>' +
+        '</div>' +
+        '<div style="position: absolute; right: 3%; top: 8px; bottom: 8px; width: 48%;">' +
+          pad.face.map(fk =>
+            `<div draggable="true"${h(fk.on)} style="position: absolute; left: ${esc(fk.x)}; top: ${esc(fk.y)}; transform: translate(-50%, -50%); width: ${esc(fk.size)}; height: ${esc(fk.size)}; border-radius: 50%; display: grid; place-items: center; cursor: grab; background: ${esc(fk.fill)}; color: ${esc(fk.fg)}; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: ${esc(fk.fs)}; box-shadow: 0 3px 8px rgba(0,0,0,.5);">${esc(fk.glyph)}</div>`
+          ).join('') +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div style="font-size: 11px; color: #4e4e57; line-height: 1.55;">Drag a controller button onto a panel button. Drag between panel buttons to swap. Click a panel button to clear it.</div>' +
+  '</div>';
+}
+
+function noPadHTML() {
+  return '<div style="flex: 1 1 250px; min-width: 0; display: flex; align-items: center; font-size: 12px; color: #5c5c65; line-height: 1.6;">No controller icons on the Arcade preset. Panel buttons stay plain red and show the action text you type below.</div>';
+}
+
+function stickHTML(field, value, placeholder, onChange) {
+  return '<div style="display: flex; flex-direction: column; gap: 10px; align-items: center; flex: none; width: 104px;">' +
+    '<div style="position: relative; width: 76px; height: 76px; display: grid; place-items: center;">' +
+      '<div style="position: absolute; inset: 0; border-radius: 50%; border: 2px dashed rgba(255,255,255,.14);"></div>' +
+      '<div style="position: absolute; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 34% 26%, #6d6d77, #26262c 62%, #131317);"></div>' +
+      '<div style="position: relative; width: 38px; height: 38px; border-radius: 50%; background: radial-gradient(circle at 34% 26%, #ff7a70, #d8221c 56%, #8b0f0b);"></div>' +
+    '</div>' +
+    `<input type="text" data-field="${field}" value="${esc(value)}" placeholder="${esc(placeholder)}"${h({ change: deferred(onChange) })} style="width: 100%; ${TEXT_INPUT} padding: 7px 8px; font-size: 12px; text-align: center;" />` +
+  '</div>';
+}
+
+function buttonFieldHTML(bf) {
+  return '<div style="display: flex; flex-direction: column; gap: 7px; align-items: center; min-width: 0;">' +
+    `<div draggable="true" data-slot="${esc(bf.slot)}" title="${esc(bf.title)}"${h(bf.on)} style="width: 46px; height: 46px; border-radius: 50%; background: ${esc(bf.fill)}; color: ${esc(bf.fg)}; display: grid; place-items: center; font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: ${esc(bf.fs)}; cursor: grab; box-shadow: inset 0 -5px 10px rgba(0,0,0,.3), inset 0 3px 7px rgba(255,255,255,.18); outline: ${bf.ring}; outline-offset: 3px;">${esc(bf.glyph)}</div>` +
+    `<textarea rows="2" data-field="${esc(bf.field)}" placeholder="${esc(bf.placeholder)}"${h({ change: deferred(bf.onChange) })} style="width: 100%; min-width: 0; ${TEXT_INPUT} padding: 7px 6px; font-size: 12px; line-height: 1.25; text-align: center; resize: none;">${esc(bf.value)}</textarea>` +
+  '</div>';
+}
+
+function mapPanelHTML(pad, ctlName, stick, fields) {
+  return '<div style="display: flex; flex-wrap: wrap; gap: 24px; background: #0e0e12; border: 1px solid rgba(255,255,255,.07); border-radius: 5px; padding: 24px;">' +
+    (pad.has ? padHTML(pad, ctlName) : noPadHTML()) +
+    '<div style="flex: 1 1 300px; min-width: 0; display: flex; gap: 18px; align-items: flex-start;">' +
+      stick +
+      '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; flex: 1; min-width: 0;">' +
+        fields.map(buttonFieldHTML).join('') +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function ring(slot) {
+  return state.dropOn === slot ? '2px solid #e5312b' : '2px solid transparent';
+}
+
+function glyphFs(key) {
+  return Math.round(19 * (key ? (key.scale || (key.glyph.length > 1 ? 0.68 : 1)) : 1)) + 'px';
+}
+
+/* -------------------------------------------------- marquee art crop modal */
+// The design's "Choose file" wrote `marquees/<name>` into the overrides and
+// uploaded nothing, so the stored path named a file nobody had put on the
+// cabinet. This is the real thing: pick an image, frame it against the
+// marquee's own art window, and PUT the cropped PNG to the daemon — which
+// answers with the exact path value to store, so the admin never guesses a
+// path. There are two windows: the full-bleed 2560×720 plate and the 1400×720
+// half-plate the split and three-panel views draw into, and they land in two
+// different overrides. The daemon has no image library (§1), which is why the cropping and
+// the re-encode happen here, in a canvas.
+//
+// The modal lives on document.body, never in #editor: render() rebuilds that
+// pane's innerHTML wholesale, so a save landing mid-crop would tear the canvas
+// out from under the pointer.
+
+// Two crop targets, because a game can carry two pieces of art: the wide
+// marquee plate, and a half-width plate for the views that give the other half
+// to the controls. Same tool, same upload, different window and different
+// override key — everything below is parameterised on one of these records
+// rather than on module constants, so two of them can never disagree.
+const CROP_TARGETS = {
+  wide:  { w: 2560, h: 720, suffix: '',       key: 'art',      label: 'Crop marquee art' },
+  split: { w: 1400, h: 720, suffix: '-split', key: 'artSplit', label: 'Crop split-view art' }
+};
+
+// Stage geometry, in canvas pixels. The frame is inset rather than full-bleed
+// so the part of the picture being thrown away stays on screen behind the
+// mask — seeing what you lose is the only reason to show a crop tool at all.
+const STAGE_W = 960;
+const STAGE_H = 380;
+const FRAME_INSET = 32;
+const FRAME_MAX_W = STAGE_W - FRAME_INSET * 2;   // 896
+const FRAME_MAX_H = STAGE_H - FRAME_INSET * 2;   // 316
+
+// The frame is fitted to BOTH stage dimensions, not derived from the width.
+// 32:9 is flat enough that the width is what binds (896 × 252, the geometry
+// this tool shipped with), but the split target is ~1.94:1 and deriving its
+// height from a 896 width would be 461px in a 380px stage — a frame taller
+// than the canvas, silently cropping the preview it exists to show.
+function frameFor(target) {
+  const s = Math.min(FRAME_MAX_W / target.w, FRAME_MAX_H / target.h);
+  const w = target.w * s;
+  const h = target.h * s;
+  return { w: w, h: h, x: (STAGE_W - w) / 2, y: (STAGE_H - h) / 2 };
+}
+
+// Enough to lift a logo out of a box shot without offering infinity.
+const MAX_ZOOM = 8;
+
+// Mirrors the daemon's MARQUEE_ART_MAX_BYTES. It only buys an earlier, kinder
+// failure — the daemon still enforces the limit, so the two drifting apart
+// costs nothing worse than the 413 the user would have seen anyway.
+const ART_MAX_BYTES = 8 * 1024 * 1024;
+
+const CROP_HINT = 'Drag to move · wheel or slider to zoom · everything outside the frame is cut.';
+
+// The daemon accepts ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ and nothing else, so a
+// rom id like "Ms. Pac-Man (rev 6)" or a unicode title has to be folded into
+// that alphabet here. Getting it wrong would surface as a mystifying "bad
+// filename" only after the user had already done the framing work.
+//
+// The base used to be sliced to a hardcoded 60 ("64 total, minus .png"), which
+// had no room left for a suffix: a long id plus "-split.png" would have run to
+// 70 characters and been refused after the framing work was already done. It
+// budgets for the suffix now, through the same helper the logo and video
+// uploads already use — one place that knows the daemon's 64.
+function artFileName(gameId, suffix) {
+  return shareFileName(gameId, suffix || '', '.png');
+}
+
+function sizeLabel(bytes) {
+  return bytes < 1024 * 1024
+    ? Math.max(1, Math.round(bytes / 1024)) + ' KB'
+    : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+/* The view is the source image drawn at `scale` with its top-left corner at
+   (dx, dy) in stage pixels. Every mutation goes through clampView, and that is
+   what guarantees a gapless export: the drawn rectangle always covers the whole
+   frame, so the source rectangle below always lies inside the picture. */
+
+// `frame` is the per-modal record frameFor() returned, threaded through
+// explicitly rather than read off a module-level `let`: two crop windows of
+// different shapes exist now, and a stale close or a second modal must not be
+// able to leave the geometry describing the other one's frame.
+
+function coverScale(frame, iw, ih) {
+  return Math.max(frame.w / iw, frame.h / ih);
+}
+
+function clampScale(frame, scale, iw, ih) {
+  const min = coverScale(frame, iw, ih);
+  return Math.min(Math.max(scale, min), min * MAX_ZOOM);
+}
+
+function clampView(frame, view, iw, ih) {
+  const scale = clampScale(frame, view.scale, iw, ih);
+  const w = iw * scale;
+  const h = ih * scale;
+  return {
+    scale: scale,
+    dx: Math.min(frame.x, Math.max(frame.x + frame.w - w, view.dx)),
+    dy: Math.min(frame.y, Math.max(frame.y + frame.h - h, view.dy))
+  };
+}
+
+function centeredView(frame, iw, ih) {
+  const scale = coverScale(frame, iw, ih);
+  return clampView(frame, {
+    scale: scale,
+    dx: frame.x + (frame.w - iw * scale) / 2,
+    dy: frame.y + (frame.h - ih * scale) / 2
+  }, iw, ih);
+}
+
+// The frame expressed back in source pixels — the rectangle drawImage() copies.
+// Re-clamped into the image because the float maths can leave a sub-pixel
+// overhang, and a source rect that pokes outside the bitmap makes the browser
+// letterbox the destination instead of filling it.
+function cropSourceRect(frame, view, iw, ih) {
+  const v = clampView(frame, view, iw, ih);
+  const sw = Math.min(frame.w / v.scale, iw);
+  const sh = Math.min(frame.h / v.scale, ih);
+  return {
+    sx: Math.min(Math.max((frame.x - v.dx) / v.scale, 0), iw - sw),
+    sy: Math.min(Math.max((frame.y - v.dy) / v.scale, 0), ih - sh),
+    sw: sw,
+    sh: sh
+  };
+}
+
+// Slider travel is logarithmic. Linear travel spends most of its length in
+// zoom levels nobody wants and squeezes the first 2× into a few pixels — and
+// on the cabinet this is a trackpad drag, not a wheel.
+function zoomPos(frame, scale, iw, ih) {
+  return Math.log(clampScale(frame, scale, iw, ih) / coverScale(frame, iw, ih)) / Math.log(MAX_ZOOM);
+}
+
+function zoomScale(frame, pos, iw, ih) {
+  return coverScale(frame, iw, ih) * Math.pow(MAX_ZOOM, Math.min(1, Math.max(0, pos)));
+}
+
+const MODAL_BTN = "font-family: 'Space Grotesk', system-ui, sans-serif; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 11px 18px; border-radius: 3px; cursor: pointer;";
+const MODAL_LINK = "font-family: 'Space Grotesk', system-ui, sans-serif; font-size: 12px; color: #6f6f79; background: transparent; border: 0; border-bottom: 1px solid rgba(255,255,255,.14); padding: 0 0 3px; cursor: pointer; flex: none;";
+
+let cropModal = null;   // at most one; opening a second replaces the first
+
+function closeCropModal() {
+  const m = cropModal;
+  if (!m) return;
+  cropModal = null;
+  document.removeEventListener('keydown', m.onKey);
+  try { URL.revokeObjectURL(m.url); } catch (err) { /* nothing to revoke */ }
+  if (m.root && m.root.parentNode) m.root.parentNode.removeChild(m.root);
+}
+
+// Nodes, not innerHTML: the game title and the file name are user data, and
+// textContent is the DOM-side spelling of the esc() the markup builders use.
+function mkEl(tag, css, text) {
+  const node = document.createElement(tag);
+  if (css) node.style.cssText = css;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// `target` is one of CROP_TARGETS — it decides the crop window, the file name
+// on the share and the override key the daemon's answer lands in. Defaulted to
+// the wide plate so a caller that forgets it gets the historical behaviour
+// rather than a crash mid-crop.
+function openCropModal(gid, gameTitle, file, target) {
+  closeCropModal();
+
+  const tgt = target || CROP_TARGETS.wide;
+  const frame = frameFor(tgt);
+  const fileName = artFileName(gid, tgt.suffix);
+  const rec = { root: null, onKey: null, url: URL.createObjectURL(file) };
+
+  const backdrop = mkEl('div', 'position: fixed; inset: 0; z-index: 60; padding: 24px; background: rgba(6,6,8,.84); display: grid; place-items: center;');
+  // 1016 = the stage's 960 canvas pixels + its border + the panel's padding
+  // and border, so the preview draws 1:1 on a desktop instead of being
+  // stretched soft. Narrower windows scale it down and stagePoint() copes.
+  const panel = mkEl('div', "width: min(1016px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; box-sizing: border-box; padding: 24px 26px 22px; display: flex; flex-direction: column; gap: 16px; background: #0c0c0f; border: 1px solid rgba(255,255,255,.12); border-radius: 4px; box-shadow: 0 26px 70px rgba(0,0,0,.66); font-family: 'Space Grotesk', system-ui, sans-serif; color: #e8e8ec;");
+
+  const head = mkEl('div', 'display: flex; flex-direction: column; gap: 6px;');
+  head.appendChild(mkEl('div', LABEL, tgt.label));
+  head.appendChild(mkEl('div', "font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 22px; line-height: 1.15;", gameTitle || gid));
+  head.appendChild(mkEl('div', "font-size: 12px; color: #5c5c65; font-family: ui-monospace, 'SF Mono', Menlo, monospace;", tgt.w + ' × ' + tgt.h + '  ·  saves as marquees/' + fileName));
+
+  const stage = mkEl('div', 'border: 1px solid rgba(255,255,255,.09); border-radius: 4px; overflow: hidden; background: #08080a;');
+  const canvas = mkEl('canvas', 'display: block; width: 100%; height: auto; cursor: grab; touch-action: none;');
+  canvas.width = STAGE_W;
+  canvas.height = STAGE_H;
+  stage.appendChild(canvas);
+
+  const controls = mkEl('div', 'display: flex; align-items: center; gap: 16px;');
+  controls.appendChild(mkEl('div', 'font-size: 10px; letter-spacing: .2em; color: #4e4e57; text-transform: uppercase; flex: none;', 'Zoom'));
+  const slider = mkEl('input', 'flex: 1; min-width: 0; accent-color: #e5312b; background: transparent;');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = '1000';
+  slider.step = '1';
+  slider.value = '0';
+  controls.appendChild(slider);
+  const resetBtn = mkEl('button', MODAL_LINK, 'Reset framing');
+  resetBtn.type = 'button';
+  controls.appendChild(resetBtn);
+
+  const foot = mkEl('div', 'display: flex; align-items: center; gap: 14px;');
+  const statusEl = mkEl('div', 'flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; color: #6f6f79;', 'Reading image…');
+  const cancelBtn = mkEl('button', MODAL_BTN + ' background: transparent; border: 1px solid rgba(255,255,255,.12); color: #b9b9c1; flex: none;', 'Cancel');
+  cancelBtn.type = 'button';
+  const saveBtn = mkEl('button', MODAL_BTN + ' background: #e5312b; border: 1px solid #e5312b; color: #ffffff; font-weight: 600; flex: none;', 'Save to cabinet');
+  saveBtn.type = 'button';
+  foot.appendChild(statusEl);
+  foot.appendChild(cancelBtn);
+  foot.appendChild(saveBtn);
+
+  const view = { scale: 1, dx: 0, dy: 0 };
+  const image = new Image();
+  let iw = 0;
+  let ih = 0;
+  let ready = false;
+  let busy = false;
+  let drag = null;
+  let downOnBackdrop = false;
+
+  // An async hop must never touch a modal that has since been closed or
+  // replaced — the upload outlives its own dialog if the user gives up on it.
+  const live = () => cropModal === rec;
+
+  function status(text, bad) {
+    statusEl.textContent = text;
+    statusEl.style.color = bad ? '#ff6a60' : '#6f6f79';
+  }
+
+  function sync() {
+    const idle = ready && !busy;
+    saveBtn.disabled = !idle;
+    resetBtn.disabled = !idle;
+    slider.disabled = !idle;
+    cancelBtn.disabled = busy;
+    saveBtn.style.opacity = idle ? '1' : '.45';
+    cancelBtn.style.opacity = busy ? '.45' : '1';
+    canvas.style.cursor = idle ? (drag ? 'grabbing' : 'grab') : 'default';
+  }
+
+  function fail(msg) {
+    if (!live()) return;
+    busy = false;
+    sync();
+    status(msg, true);
+  }
+
+  function draw() {
+    const ctx = canvas.getContext ? canvas.getContext('2d') : null;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, STAGE_W, STAGE_H);
+    ctx.fillStyle = '#08080a';
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    if (ready) ctx.drawImage(image, view.dx, view.dy, iw * view.scale, ih * view.scale);
+
+    // Four rects rather than one even-odd path: same mask, no path state to
+    // leak into the frame stroke below.
+    ctx.fillStyle = 'rgba(8,8,10,.74)';
+    ctx.fillRect(0, 0, STAGE_W, frame.y);
+    ctx.fillRect(0, frame.y + frame.h, STAGE_W, STAGE_H - frame.y - frame.h);
+    ctx.fillRect(0, frame.y, frame.x, frame.h);
+    ctx.fillRect(frame.x + frame.w, frame.y, STAGE_W - frame.x - frame.w, frame.h);
+
+    ctx.strokeStyle = 'rgba(229,49,43,.85)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(frame.x + 0.5, frame.y + 0.5, frame.w - 1, frame.h - 1);
+
+    ctx.fillStyle = '#e5312b';
+    const arm = 22;
+    const thick = 2;
+    for (let i = 0; i < 4; i++) {
+      const right = i === 1 || i === 3;
+      const bottom = i >= 2;
+      const x = right ? frame.x + frame.w - arm : frame.x;
+      const y = bottom ? frame.y + frame.h - arm : frame.y;
+      ctx.fillRect(x, bottom ? frame.y + frame.h - thick : frame.y, arm, thick);
+      ctx.fillRect(right ? frame.x + frame.w - thick : frame.x, y, thick, arm);
+    }
+  }
+
+  function apply(next) {
+    const v = clampView(frame, next, iw, ih);
+    view.scale = v.scale;
+    view.dx = v.dx;
+    view.dy = v.dy;
+    slider.value = String(Math.round(zoomPos(frame, view.scale, iw, ih) * 1000));
+    draw();
+  }
+
+  // Zoom holds the point under the cursor (or the frame centre, for the
+  // slider) still, which is the only way panning at 8× is not a nightmare.
+  function zoomAbout(px, py, scale) {
+    const s = clampScale(frame, scale, iw, ih);
+    const k = s / view.scale;
+    apply({ scale: s, dx: px - (px - view.dx) * k, dy: py - (py - view.dy) * k });
+  }
+
+  function stagePoint(e) {
+    const r = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+    if (!r || !r.width || !r.height) return { x: e.clientX || 0, y: e.clientY || 0 };
+    return {
+      x: (e.clientX - r.left) * (STAGE_W / r.width),
+      y: (e.clientY - r.top) * (STAGE_H / r.height)
+    };
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    if (!ready || busy) return;
+    const p = stagePoint(e);
+    drag = { x: p.x, y: p.y, dx: view.dx, dy: view.dy };
+    sync();
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* no capture, still drags */ }
+    }
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = stagePoint(e);
+    apply({ scale: view.scale, dx: drag.dx + (p.x - drag.x), dy: drag.dy + (p.y - drag.y) });
+  });
+
+  const endDrag = () => { if (drag) { drag = null; sync(); } };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  canvas.addEventListener('wheel', e => {
+    if (!ready || busy) return;
+    e.preventDefault();                 // the page behind must not scroll away
+    // Firefox reports lines, not pixels; without this a notch moves nothing.
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    const p = stagePoint(e);
+    zoomAbout(p.x, p.y, view.scale * Math.exp(-e.deltaY * unit * 0.0016));
+  }, { passive: false });
+
+  slider.addEventListener('input', () => {
+    if (!ready || busy) return;
+    zoomAbout(frame.x + frame.w / 2, frame.y + frame.h / 2,
+      zoomScale(frame, Number(slider.value) / 1000, iw, ih));
+  });
+
+  resetBtn.addEventListener('click', () => {
+    if (!ready || busy) return;
+    apply(centeredView(frame, iw, ih));
+    status(CROP_HINT);
+  });
+
+  cancelBtn.addEventListener('click', () => { if (!busy) closeCropModal(); });
+
+  saveBtn.addEventListener('click', () => {
+    if (!ready || busy) return;
+    busy = true;
+    sync();
+    status('Rendering ' + tgt.w + ' × ' + tgt.h + '…');
+
+    const out = document.createElement('canvas');
+    out.width = tgt.w;
+    out.height = tgt.h;
+    const octx = out.getContext ? out.getContext('2d') : null;
+    if (!octx) return fail('This browser cannot draw to a canvas, so it cannot crop here.');
+    octx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in octx) octx.imageSmoothingQuality = 'high';
+    const r = cropSourceRect(frame, view, iw, ih);
+    octx.drawImage(image, r.sx, r.sy, r.sw, r.sh, 0, 0, tgt.w, tgt.h);
+
+    out.toBlob(blob => {
+      if (!live()) return;
+      if (!blob) return fail('The browser could not encode the crop as a PNG.');
+      if (blob.size > ART_MAX_BYTES) {
+        return fail('The crop encodes to ' + sizeLabel(blob.size) +
+          ' and the cabinet accepts 8 MB. Zoom in on a smaller area, or start from a simpler image.');
+      }
+      status('Uploading ' + sizeLabel(blob.size) + ' to the cabinet…');
+      // Same-origin and relative, like every other request these pages make.
+      fetch('/marquee-art/' + encodeURIComponent(fileName), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'image/png' },
+        body: blob
+      }).then(res => {
+        return res.json().then(
+          body => ({ res: res, body: body }),
+          () => ({ res: res, body: null })   // a non-JSON error page is still a failure
+        );
+      }).then(got => {
+        if (!live()) return;
+        const art = got.body && got.body.art;
+        if (got.res.ok && art) {
+          // The daemon's own spelling of the path, never a guess of ours.
+          closeCropModal();
+          patchGame(gid, { [tgt.key]: art });
+          return;
+        }
+        const why = (got.body && got.body.error) ? got.body.error : 'HTTP ' + got.res.status;
+        fail('The cabinet refused the upload: ' + why + '. Nothing was changed.');
+      }).catch(() => {
+        fail('Could not reach the cabinet daemon. The art was not saved.');
+      });
+    }, 'image/png');
+  });
+
+  image.onload = () => {
+    if (!live()) return;
+    iw = image.naturalWidth || image.width || 0;
+    ih = image.naturalHeight || image.height || 0;
+    if (!iw || !ih) return fail('That image has no readable dimensions.');
+    ready = true;
+    sync();
+    apply(centeredView(frame, iw, ih));
+    status(CROP_HINT);
+  };
+
+  image.onerror = () => fail('The browser could not read that file as an image.');
+
+  rec.onKey = e => {
+    // Escape only. A modal that swallowed anything else would break the text
+    // fields still living behind it.
+    if (e.key !== 'Escape' || busy) return;
+    e.preventDefault();
+    closeCropModal();
+  };
+
+  backdrop.addEventListener('mousedown', e => { downOnBackdrop = e.target === backdrop; });
+  backdrop.addEventListener('click', e => {
+    // A pan released outside the canvas fires `click` on the backdrop as well,
+    // so a backdrop dismissal has to have started there too.
+    if (e.target === backdrop && downOnBackdrop && !busy) closeCropModal();
+  });
+
+  panel.appendChild(head);
+  panel.appendChild(stage);
+  panel.appendChild(controls);
+  panel.appendChild(foot);
+  backdrop.appendChild(panel);
+  document.body.appendChild(backdrop);
+  rec.root = backdrop;
+  cropModal = rec;
+  document.addEventListener('keydown', rec.onKey);
+
+  sync();
+  draw();
+  image.src = rec.url;
+  return rec;
+}
+
+/* ----------------------------------------------- share uploads (logo/video) */
+// Marquee art goes through the crop modal because the marquee's art window is
+// a fixed 2560×720 and the daemon owns no image library. The logo and the
+// video snap cannot: a logo is a wide transparent title treatment, and putting
+// it through the crop canvas would letterbox it onto a filled 32:9 plate and
+// flatten the transparency that is the whole point; nothing in a browser can
+// transcode video at all. So both are uploaded exactly as picked, and the only
+// thing this side can usefully do is refuse the obvious mistakes before a
+// 96 MB round trip is how the user finds out.
+
+const LOGO_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];   // = gamelist.ART_EXTENSIONS
+const VIDEO_EXTS = ['mp4', 'webm', 'mkv', 'avi', 'ogv'];   // = gamelist.VIDEO_EXTENSIONS
+
+// Mirrors MARQUEE_VIDEO_MAX_BYTES, the way ART_MAX_BYTES mirrors the image cap
+// — an earlier, kinder failure, with the daemon still the one that decides.
+const VIDEO_MAX_BYTES = 96 * 1024 * 1024;
+
+// The one name folder for the whole share — artFileName() is this with a
+// ".png" extension. The suffix and the real extension have to fit inside the
+// budget too: the daemon's name regex tops out at 64 characters, and a logo
+// must keep its own extension because that is what tells the daemon which
+// family to sniff for (a .png holding webp bytes is refused, correctly).
+function shareFileName(gameId, suffix, ext) {
+  const room = Math.max(1, 64 - suffix.length - ext.length);
+  const base = String(gameId == null ? '' : gameId).toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .slice(0, room);
+  return (base || 'art') + suffix + ext;
+}
+
+function fileExt(file) {
+  const m = /\.([A-Za-z0-9]+)$/.exec(String((file && file.name) || ''));
+  return m ? m[1].toLowerCase() : '';
+}
+
+// The admin-side spelling of the marquee page's shareSrc(): a stored
+// "marquees/x.png" and a bare "x.png" both name the same file on the share.
+function shareUrl(rel) {
+  if (!rel) return '';
+  const clean = String(rel).replace(/^\/+/, '').replace(/^marquees\//i, '');
+  if (!clean) return '';
+  return '/marquee-art/' + clean.split('/').map(encodeURIComponent).join('/');
+}
+
+// XHR rather than fetch() for one reason: fetch cannot report upload progress,
+// and a 96 MB snap over the cabinet's wifi is long enough that a page saying
+// nothing reads as a hang. Resolves rather than rejects — every caller wants
+// the reason in words, not an exception to catch.
+function uploadToShare(file, name, onProgress) {
+  return new Promise(resolve => {
+    let xhr;
+    try { xhr = new XMLHttpRequest(); } catch (err) {
+      return resolve({ ok: false, error: 'this browser cannot upload files' });
+    }
+    xhr.open('PUT', '/marquee-art/' + encodeURIComponent(name));
+    // The daemon sniffs the bytes and ignores this, but a wrong content type
+    // on the wire would still be a lie.
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    if (xhr.upload && onProgress) {
+      xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded, e.total); };
+    }
+    xhr.onload = () => {
+      let body = null;
+      try { body = JSON.parse(xhr.responseText); } catch (err) { /* not JSON: still a failure */ }
+      if (xhr.status >= 200 && xhr.status < 300 && body && body.art) {
+        // The daemon's own spelling of the path, never a guess of ours.
+        return resolve({ ok: true, path: body.art });
+      }
+      resolve({ ok: false, error: (body && body.error) ? body.error : 'HTTP ' + xhr.status });
+    };
+    xhr.onerror = () => resolve({ ok: false, error: 'could not reach the cabinet daemon' });
+    xhr.onabort = () => resolve({ ok: false, error: 'the upload was cancelled' });
+    xhr.send(file);
+  });
+}
+
+// One upload at a time, page-wide. Two 96 MB PUTs racing for the same name
+// would be a coin toss over which bytes survive, and the second click that
+// starts them is nearly always the impatient double-click of the first.
+let shareUploading = '';
+
+// spec: { key, suffix, exts, max, label }. On success the daemon's path lands
+// in the named override; on any refusal the store is left exactly as it was.
+async function uploadOverride(gid, file, spec) {
+  if (shareUploading) {
+    state.saved = 'still uploading ' + shareUploading + ' — one at a time';
+    render();
+    return;
+  }
+  const ext = fileExt(file);
+  if (spec.exts.indexOf(ext) < 0) {
+    state.saved = spec.label + ' must be ' + spec.exts.join(', ') +
+      (ext ? ' — “.' + ext + '” was not uploaded' : ' — that file has no extension');
+    render();
+    return;
+  }
+  if (file.size > spec.max) {
+    state.saved = spec.label + ' is ' + sizeLabel(file.size) + ' and the cabinet accepts ' +
+      sizeLabel(spec.max) + ' — nothing was uploaded';
+    render();
+    return;
+  }
+
+  const name = shareFileName(gid, spec.suffix, '.' + ext);
+  shareUploading = name;
+  state.saved = 'uploading ' + name + ' — 0%';
+  render();
+
+  const out = await uploadToShare(file, name, (loaded, total) => {
+    // Repainting the whole pane per progress event would fight the caret in
+    // whatever field the user left focused, so the header slot is written
+    // directly. render() would show the same string anyway.
+    const el = document.getElementById('saved');
+    const pct = total ? Math.round(loaded * 100 / total) : 0;
+    state.saved = 'uploading ' + name + ' — ' + pct + '%';
+    if (el) el.textContent = state.saved;
+  });
+
+  shareUploading = '';
+  if (!out.ok) {
+    state.saved = 'the cabinet refused ' + name + ': ' + out.error + ' — nothing was changed';
+    render();
+    return;
+  }
+  // patchGame commits, which takes the header slot over with saving…/saved.
+  // That is the right last word: the bytes are only useful once the override
+  // pointing at them is stored.
+  patchGame(gid, { [spec.key]: out.path });
+}
+
+const LOGO_SPEC = { key: 'logo', suffix: '-logo', exts: LOGO_EXTS, max: ART_MAX_BYTES, label: 'A logo' };
+const VIDEO_SPEC = { key: 'video', suffix: '-snap', exts: VIDEO_EXTS, max: VIDEO_MAX_BYTES, label: 'A video snap' };
+
+/* ------------------------------------------------------------ game details */
+// The scraped record behind the editor. /library carries the scalars for all
+// 47 games at boot; /meta carries the long description and the media inventory
+// for one game, so it is fetched only when that game is on screen.
+
+const metaInFlight = new Set();
+
+// Cache-or-fetch, called from the render path. Returns whatever is cached now
+// (null on the first pass) and repaints when the answer lands.
+function ensureMeta(gid, raw) {
+  if (!gid || !raw || !raw.system || !raw.rom) return null;
+  if (Object.prototype.hasOwnProperty.call(state.meta, gid)) return state.meta[gid];
+  if (metaInFlight.has(gid)) return null;      // render() fires far oftener than selection changes
+  metaInFlight.add(gid);
+  loadMeta(raw.system, raw.rom).then(rec => {
+    metaInFlight.delete(gid);
+    state.meta[gid] = (rec && typeof rec === 'object') ? rec : {};
+    // A slow answer for a game the user has already left must not repaint the
+    // pane with the wrong game's values — the cache keeps it for the way back.
+    if (currentGameId() === gid) render();
+  });
+  return null;
+}
+
+// The short scalars, in the order they read on a marquee. Each one is a real
+// gamelist.xml tag, so its placeholder can be the scraped "before" value.
+// Title, subtitle and description are laid out full-width and built below.
+const META_FIELDS = [
+  { key: 'developer', label: 'Developer' },
+  { key: 'publisher', label: 'Publisher' },
+  { key: 'genre', label: 'Genre' },
+  { key: 'players', label: 'Players' },
+  { key: 'year', label: 'Year' },
+  { key: 'rating', label: 'Rating' },
+  { key: 'region', label: 'Region' },
+  { key: 'lang', label: 'Lang' }
+];
+
+function metaFieldHTML(f) {
+  // Overridden fields carry the accent on both the label and the input border.
+  // Quiet enough to scan past, loud enough to answer "did I touch this one?".
+  const bd = f.on ? ' border-color: rgba(229,49,43,.45);' : '';
+  const box = f.rows
+    ? `<textarea rows="${f.rows}" data-field="${esc(f.field)}" placeholder="${esc(f.placeholder)}"${h({ change: deferred(f.onChange) })} style="width: 100%; ${TEXT_INPUT}${bd} padding: 10px 12px; font-size: 14px; line-height: 1.5; resize: vertical;">${esc(f.value)}</textarea>`
+    : `<input type="text" data-field="${esc(f.field)}" value="${esc(f.value)}" placeholder="${esc(f.placeholder)}"${h({ change: deferred(f.onChange) })} style="width: 100%; ${TEXT_INPUT}${bd} padding: 10px 12px; font-size: 14px;" />`;
+  return '<div style="display: flex; flex-direction: column; gap: 7px; min-width: 0;">' +
+    '<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 15px;">' +
+      `<div style="${LABEL}${f.on ? ' color: #e5312b;' : ''}">${esc(f.label)}</div>` +
+      // Per field, not per game: "Clear overrides for this game" also throws
+      // away the mapping and the labels, which is rarely what you meant.
+      (f.on
+        ? `<div${h({ click: f.onRevert })} title="Drop this override and show the scraped value again" style="flex: none; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #6f6f79; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.14);">Revert</div>`
+        : '') +
+    '</div>' +
+    box +
+  '</div>';
+}
+
+// The gamelist says the file is there; the browser is the one that finds out
+// otherwise — a codec Chromium does not carry, or bytes that went missing
+// since the scrape. Painted in place rather than through render(), because
+// the failure is the browser's news and state.meta has nothing to correct.
+// A later render() rebuilds the element and the error simply fires again.
+function onMediaError(e) {
+  const box = e.target.parentElement;
+  if (!box) return;
+  box.textContent = 'preview unavailable';
+  box.style.fontSize = '11px';
+  box.style.color = '#4e4e57';
+}
+
+// Promote a scraped picture to one of the two art slots. The bytes are already
+// on the cabinet, but they are the wrong shape — a box shot is portrait, a
+// marquee is 32:9 — so this does not copy the file, it hands it to the crop
+// tool the "Choose file…" path already uses. Everything after that is
+// identical, including the upload and the override the target names.
+//
+// A Blob, not a File, and deliberately: openCropModal only ever reads the
+// bytes (createObjectURL → <img>), never .name or .type, so wrapping this in a
+// File would be ceremony. The filename it saves under comes from the game id.
+async function useAsMarqueeArt(gid, title, raw, kind, target) {
+  const url = mediaUrl(raw.system, raw.rom, kind);
+  if (!url) return;
+  state.saved = 'reading the scraped ' + kind + '…';
+  render();
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    if (!blob || !blob.size) throw new Error('empty');
+    state.saved = '';
+    render();
+    openCropModal(gid, title, blob, target || CROP_TARGETS.wide);
+  } catch (err) {
+    // The gamelist said the file was there; only the fetch finds out otherwise.
+    state.saved = 'could not read the scraped ' + kind + ' — nothing was changed';
+    render();
+  }
+}
+
+// What the scraper actually put on disk. The files themselves stay read-only —
+// replacing them is not something the admin does — but a picture that is
+// already the right picture should not have to be found on a USB stick again,
+// so each still gets a one-click route into the crop tool.
+function mediaRowHTML(raw, meta, gid, title) {
+  const media = (meta && meta.media) || {};
+  const tiles = MEDIA_KINDS.map(kind => {
+    const found = media[kind];
+    const url = found ? mediaUrl(raw.system, raw.rom, kind) : '';
+    const caption = `<div style="font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: ${url ? '#8b8b93' : '#4e4e57'};">${esc(kind)}</div>`;
+
+    if (!url) {
+      return '<div style="flex: none; width: 132px; display: flex; flex-direction: column; gap: 7px;">' +
+        '<div style="height: 84px; display: grid; place-items: center; border: 1px dashed rgba(255,255,255,.10); border-radius: 4px; background: #0b0b0e; font-size: 11px; color: #4e4e57;">not scraped</div>' +
+        caption +
+      '</div>';
+    }
+
+    // preload="metadata" so the tile pulls the header and not the whole clip;
+    // the daemon answers Range requests, so scrubbing still works.
+    //
+    // No loading="lazy": these live inside the editor pane's own scroller and
+    // measured as never-requested there, and four thumbnails off a daemon on
+    // the same LAN are not worth a deferral that does not fire.
+    const preview = kind === 'video'
+      ? `<video src="${esc(url)}" controls muted playsinline preload="metadata"${h({ error: onMediaError })} style="max-width: 100%; max-height: 72px; border-radius: 2px; background: #000;"></video>`
+      : `<img src="${esc(url)}" alt=""${h({ error: onMediaError })} style="max-width: 100%; max-height: 72px; border-radius: 2px; display: block;" />`;
+
+    // Video is excluded: the crop tool renders a still to a canvas, and there
+    // is no frame to grab off a <video> the browser may not even decode. The
+    // video snap block below is where a clip becomes useful instead.
+    // Two destinations, two links, stacked — a mode toggle would have made the
+    // whole row mean something different depending on state you cannot see
+    // while you are looking at the picture.
+    const PROMOTE_CSS = 'style="font-size: 10px; letter-spacing: .1em; text-transform: uppercase; text-align: center; ' +
+      'padding: 5px 6px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; ' +
+      'color: #8b8b93; cursor: pointer;"';
+    const promote = kind === 'video'
+      ? ''
+      : `<div${h({ click: () => useAsMarqueeArt(gid, title, raw, kind, CROP_TARGETS.wide) })} ` +
+        `title="Crop this ${esc(kind)} to 2560 × 720 and make it this game's marquee art" ` +
+        PROMOTE_CSS + '>Use as marquee art</div>' +
+        `<div${h({ click: () => useAsMarqueeArt(gid, title, raw, kind, CROP_TARGETS.split) })} ` +
+        `title="Crop this ${esc(kind)} to 1400 × 720 for the Controls Split and three-panel views" ` +
+        PROMOTE_CSS + '>Use for split view</div>';
+
+    return '<div style="flex: none; width: 132px; display: flex; flex-direction: column; gap: 7px;">' +
+      `<div style="height: 84px; display: grid; place-items: center; padding: 5px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.09); border-radius: 4px; background: #0b0b0e; overflow: hidden;">${preview}</div>` +
+      caption +
+      `<div title="${esc(found.file || '')}" style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 11px; color: #4e4e57; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(found.file || '')}</div>` +
+      promote +
+    '</div>';
+  }).join('');
+
+  return '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+    `<div style="${LABEL}">Scraped media</div>` +
+    `<div style="display: flex; flex-wrap: wrap; gap: 14px;">${tiles}</div>` +
+    '<div style="font-size: 12px; color: #5c5c65; line-height: 1.5;">What EmulationStation&rsquo;s scraper found on disk for this rom. The files are left alone &mdash; <span style="color: #8b8b93;">Use as marquee art</span> and <span style="color: #8b8b93;">Use for split view</span> open the same crop tools as <span style="color: #8b8b93;">Marquee art</span> and <span style="color: #8b8b93;">Split-view art</span> below, and upload the cropped result to the cabinet.</div>' +
+  '</div>';
+}
+
+// Push the overridden details into EmulationStation, then drop the overrides
+// that landed. Once ES holds the value it IS the baseline — /meta reads live
+// from ES — so keeping an override saying the same thing on top of it would
+// only be a second place to forget to change. The field lands back in its
+// plain state showing the new value as its placeholder, which is also the
+// clearest possible evidence that the write really happened.
+//
+// Nothing is optimistic: a refused field keeps its override, so a failed push
+// costs the user nothing but the message.
+async function pushDetails(gid, raw, keys) {
+  const gov = (state.ov.games || {})[gid] || {};
+  const fields = {};
+  keys.forEach(k => { fields[k] = gov[k]; });
+
+  state.saved = 'writing to EmulationStation…';
+  render();
+
+  const out = await pushToES(raw, fields);
+  if (!out.written.length) {
+    state.saved = out.error || 'EmulationStation refused the write';
+    render();
+    return;
+  }
+
+  const games = { ...(state.ov.games || {}) };
+  const entry = { ...(games[gid] || {}) };
+  out.written.forEach(k => { delete entry[k]; });
+  games[gid] = entry;
+  const next = { ...state.ov, games };
+  delete state.meta[gid];             // re-read: ES is the baseline now
+
+  // Deliberately not commit(): its own "saving… / saved" label lands on a
+  // timer and would overwrite the one message that matters here. Bumping
+  // saveSeq makes any commit still in flight stand down for the same reason.
+  state.ov = next;
+  saveSeq++;
+  const stored = await putOverrides(next);
+  state.stamp = Date.now();           // previews reload against the new store
+
+  const n = out.written.length;
+  state.saved = !stored
+    ? `EmulationStation saved ${n}, but the companion store did not`
+    : out.ok ? `saved ${n} to EmulationStation`
+             : `saved ${n} to EmulationStation — ${out.error}`;
+  render();
+}
+
+// The tag editor. A chip is two controls sharing one outline: the label is the
+// filter gesture ("show me everything like this"), the × is the destructive
+// one. They are siblings, not nested, so neither click can reach the other.
+function tagsBlockHTML(gid) {
+  const tags = gameTags(gid);
+  const have = new Set(tags.map(t => String(t).toLowerCase()));
+  const active = (state.tagFilter || '').toLowerCase();
+
+  // The half-typed tag lives in state, not in the DOM. render() rebuilds this
+  // pane wholesale and an SSE config event is enough to fire one, so a draft
+  // held only by the input would evaporate under the user's hands; parked in
+  // state it comes back with the markup, and render()'s data-field caret
+  // restore puts the cursor back where it was. Keyed to the game so switching
+  // games does not carry someone else's half-typed word across.
+  const draft = state.tagDraftFor === gid ? state.tagDraft : '';
+
+  const chips = tags.map(t => {
+    const on = active && String(t).toLowerCase() === active;
+    const c = chip(on);
+    return `<span style="display: inline-flex; align-items: center; border: 1px solid ${c.bd}; background: ${c.bg}; color: ${c.fg}; border-radius: 3px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase;">` +
+      `<span${h({ click: () => { state.tagFilter = on ? '' : String(t); render(); } })} ` +
+      `title="${on ? 'Clear the tag filter' : 'Show only games tagged this way'}" ` +
+      `style="padding: 6px 5px 6px 10px; cursor: pointer;">${esc(t)}</span>` +
+      `<span class="tagx"${h({ click: () => removeGameTag(gid, t) })} ` +
+      'title="Remove this tag from this game" ' +
+      `style="padding: 6px 9px; cursor: pointer; color: #6f6f79; font-size: 13px; line-height: 1;">&times;</span>` +
+    '</span>';
+  }).join('');
+
+  // Committing the draft. Clearing the element's own value first matters: the
+  // node is about to be replaced by render(), and leaving stale text on it
+  // gives a browser that fires change-on-removal something to re-commit.
+  const take = (el, text) => {
+    if (el) el.value = '';
+    state.tagDraft = '';
+    state.tagDraftFor = gid;
+    addGameTags(gid, text);
+  };
+
+  // Enter and comma commit; blur deliberately does not. Blur would fire on
+  // mousedown when the user reaches for a suggestion chip, and the render it
+  // triggers destroys that chip before its click ever lands. The draft is
+  // safe in state either way, so nothing is lost by waiting to be told.
+  const box =
+    `<input type="text" data-field="g-tag-input" value="${esc(draft)}" ` +
+    'placeholder="Add a tag — Enter to add, commas to add several"' +
+    h({
+      input: e => {
+        const v = e.target.value;
+        // No render() per keystroke: the draft only has to survive a rebuild,
+        // not cause one, and re-rendering would reshuffle the suggestion row
+        // under the cursor mid-word.
+        if (v.indexOf(',') < 0) { state.tagDraft = v; state.tagDraftFor = gid; return; }
+        take(e.target, v);           // a comma means "these are separate tags"
+      },
+      keydown: e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();          // the input is not in a form, but Enter
+        take(e.target, e.target.value);
+      }
+    }) +
+    ` style="width: 100%; ${TEXT_INPUT} padding: 10px 12px; font-size: 14px;" />`;
+
+  const suggestions = tagUsage()
+    .filter(r => !have.has(r.tag.toLowerCase()))
+    .slice(0, 8);
+
+  const sugg = suggestions.length
+    ? '<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 7px;">' +
+      `<span style="flex: none; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: #4e4e57;">In use elsewhere</span>` +
+      suggestions.map(r =>
+        `<span${h({ click: () => addGameTags(gid, r.tag) })} ` +
+        `title="On ${r.n} other game${r.n === 1 ? '' : 's'} — click to add it here" ` +
+        'style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 3px; cursor: pointer; ' +
+        'font-size: 11px; letter-spacing: .14em; text-transform: uppercase; ' +
+        'border: 1px dashed rgba(255,255,255,.14); background: transparent; color: #8b8b93;">' +
+        `<span style="color: #4e4e57;">+</span>${esc(r.tag)}</span>`
+      ).join('') +
+    '</div>'
+    : '';
+
+  return '<div style="display: flex; flex-direction: column; gap: 10px;">' +
+    '<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 15px;">' +
+      `<div style="${LABEL}${tags.length ? ' color: #e5312b;' : ''}">Tags</div>` +
+      (tags.length
+        ? `<div${h({ click: () => setGameTags(gid, []) })} title="Remove every tag from this game" style="flex: none; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #6f6f79; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.14);">Clear all</div>`
+        : '') +
+    '</div>' +
+    (chips ? `<div style="display: flex; flex-wrap: wrap; gap: 7px;">${chips}</div>` : '') +
+    box +
+    sugg +
+    '<div style="font-size: 12px; color: #5c5c65; line-height: 1.5;">Tags are the companion&rsquo;s own &mdash; EmulationStation has no idea they exist and nothing is written to Batocera. They are here to find games in the list on the left: click a tag to show only games carrying it, or type one into the filter box.</div>' +
+  '</div>';
+}
+
+// A logo replaces the title text on the marquee, so the console has to show
+// what the marquee will show. The catch is that a title treatment is a
+// transparent PNG and this panel is near-black: a correct logo previewed on
+// #0e0e12 looks like a broken image. The checkerboard is not decoration — it
+// is the difference between "the transparency is fine" and an afternoon spent
+// re-exporting a file that was never wrong.
+const ALPHA_CHECKS =
+  'background-color: #8a8a92; ' +
+  'background-image: linear-gradient(45deg, rgba(0,0,0,.24) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.24) 75%), ' +
+  'linear-gradient(45deg, rgba(0,0,0,.24) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.24) 75%); ' +
+  'background-size: 16px 16px; background-position: 0 0, 8px 8px;';
+
+// The shared shape of the art / logo / video path rows: a monospace path, a
+// Clear that only appears when there is something to clear, and a file picker
+// behind a <label>. What Clear MEANS is the caller's business, and the two
+// answers are both deliberate: for the logo and the video it deletes the key,
+// because "" and absent both mean "no logo" and two spellings of one state is
+// the kind of thing that outlives its author; for the art slots it stores "",
+// because those resolvers read `!== undefined` and an empty string is a value
+// they act on. This row only renders the control.
+function pathRowHTML(row) {
+  return '<div style="display: flex; gap: 10px; align-items: center;">' +
+    `<input type="text" data-field="${esc(row.field)}" value="${esc(row.value)}" placeholder="${esc(row.placeholder)}"` +
+    h({ change: deferred(row.onChange) }) +
+    ` style="flex: 1; min-width: 0; ${TEXT_INPUT} padding: 11px 13px; font-size: 14px; font-family: ui-monospace, 'SF Mono', Menlo, monospace;" />` +
+    (row.value
+      ? `<div${h({ click: row.onClear })} title="${esc(row.clearTitle)}" style="font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 11px 16px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #6f6f79; cursor: pointer; white-space: nowrap;">Clear</div>`
+      : '') +
+    `<label style="font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 11px 16px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #b9b9c1; cursor: pointer; white-space: nowrap;">` +
+    (row.value ? 'Replace&hellip;' : 'Choose file&hellip;') +
+    `<input type="file" accept="${esc(row.accept)}"${h({ change: row.onFile })} style="display: none;" /></label>` +
+  '</div>';
+}
+
+function logoBlockHTML(gid, gov) {
+  const value = typeof gov.logo === 'string' ? gov.logo : '';
+  const src = shareUrl(value);
+
+  // The picked file changes nothing until the daemon confirms it holds the
+  // bytes. Clearing the input is what lets the same file be picked twice.
+  const onFile = e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) uploadOverride(gid, f, LOGO_SPEC);
+  };
+
+  return '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+    `<div style="${LABEL}${value ? ' color: #e5312b;' : ''}">Logo</div>` +
+    (src
+      ? `<div style="${ALPHA_CHECKS} border: 1px solid rgba(255,255,255,.09); border-radius: 4px; padding: 12px; display: grid; place-items: center; min-height: 72px;">` +
+        `<img src="${esc(src)}" alt=""${h({ error: onMediaError })} style="max-width: 100%; max-height: 96px; display: block;" /></div>`
+      : '') +
+    pathRowHTML({
+      field: 'g-logo',
+      value: value,
+      placeholder: 'marquees/game-logo.png',
+      accept: 'image/*',
+      clearTitle: 'Drop the logo and put the title text back',
+      onChange: v => patchGameMeta(gid, 'logo', v),
+      onClear: () => patchGameMeta(gid, 'logo', ''),
+      onFile: onFile
+    }) +
+    '<div style="font-size: 12px; color: #5c5c65; line-height: 1.5;">The logo replaces the game&rsquo;s title text on the marquee &mdash; a wide transparent PNG is what you want, not a background. It is uploaded whole, with no cropping, so the transparency survives. If the file is missing the marquee puts the title text back on its own.</div>' +
+  '</div>';
+}
+
+// Which file the marquee will actually play, worked out the same way the
+// marquee works it out: the override wins, the scrape is the fallback. The
+// point of saying it out loud is the fourth case — a toggle that is on with
+// nothing behind it does nothing at all, and silently doing nothing is the
+// single worst thing this block could do.
+function videoSourceFor(gov, raw, meta) {
+  const ov = typeof gov.video === 'string' ? gov.video.trim() : '';
+  if (ov) return { kind: 'override', url: shareUrl(ov), label: ov };
+  if (!meta) return { kind: 'pending', url: '', label: '' };
+  const found = meta.media && meta.media.video;
+  if (found) {
+    return {
+      kind: 'scraped',
+      url: mediaUrl(raw.system, raw.rom, 'video'),
+      label: found.file || 'the scraped video'
+    };
+  }
+  return { kind: 'none', url: '', label: '' };
+}
+
+function videoBlockHTML(gid, gov, raw, meta) {
+  const on = !!gov.showVideo;
+  const value = typeof gov.video === 'string' ? gov.video : '';
+  const src = videoSourceFor(gov, raw, meta);
+
+  const toggle =
+    `<div${h({ click: () => patchGame(gid, { showVideo: !on }) })} ` +
+    'title="Play a video snap over the still art on all three marquee views, muted and looping" ' +
+    'style="display: inline-flex; align-items: center; gap: 9px; align-self: flex-start; cursor: pointer; ' +
+    'font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 7px 12px; border-radius: 3px; ' +
+    `border: 1px solid ${on ? 'rgba(229,49,43,.45)' : 'rgba(255,255,255,.12)'}; ` +
+    `background: ${on ? 'rgba(229,49,43,.10)' : 'transparent'}; ` +
+    `color: ${on ? '#e5312b' : '#6f6f79'};">` +
+    `<span style="font-size: 13px; line-height: 1;">${on ? '◉' : '○'}</span>` +
+    'Play a video snap</div>';
+
+  const MONO = "font-family: ui-monospace, 'SF Mono', Menlo, monospace;";
+  let verdict = '';
+  if (on) {
+    if (src.kind === 'override') {
+      verdict = `<div style="font-size: 12px; color: #8b8b93; line-height: 1.5;">Playing the file you named: <span style="${MONO} color: #c3c3ca;">${esc(src.label)}</span></div>`;
+    } else if (src.kind === 'scraped') {
+      verdict = `<div style="font-size: 12px; color: #8b8b93; line-height: 1.5;">Playing this game&rsquo;s scraped video: <span style="${MONO} color: #c3c3ca;">${esc(src.label)}</span></div>`;
+    } else if (src.kind === 'pending') {
+      verdict = '<div style="font-size: 12px; color: #5c5c65; line-height: 1.5;">Checking what this game has&hellip;</div>';
+    } else {
+      // Loud, because the toggle looks like it did something and it did not.
+      verdict = '<div style="font-size: 12px; color: #ff6a60; line-height: 1.5; border: 1px solid rgba(229,49,43,.35); background: rgba(229,49,43,.08); border-radius: 3px; padding: 10px 12px;">' +
+        'There is no video for this game, so nothing will play &mdash; the still art shows as usual. Name a file on the share below, or upload one.</div>';
+    }
+  }
+
+  const onFile = e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) uploadOverride(gid, f, VIDEO_SPEC);
+  };
+
+  // Only previewed when the toggle is on: this is "what the marquee is about
+  // to do", not a media browser. Same degradation as the scraped tiles — the
+  // stub and stray-codec cases both land on "preview unavailable" rather than
+  // a player that never plays.
+  const preview = (on && src.url)
+    ? '<div style="border: 1px solid rgba(255,255,255,.09); border-radius: 4px; background: #0b0b0e; padding: 8px; display: grid; place-items: center; min-height: 60px;">' +
+      `<video src="${esc(src.url)}" controls muted playsinline preload="metadata"${h({ error: onMediaError })} style="max-width: 100%; max-height: 180px; border-radius: 2px; background: #000;"></video></div>`
+    : '';
+
+  return '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+    `<div style="${LABEL}${on ? ' color: #e5312b;' : ''}">Video snap</div>` +
+    toggle +
+    verdict +
+    preview +
+    pathRowHTML({
+      field: 'g-video',
+      value: value,
+      placeholder: 'marquees/snap.mp4',
+      accept: 'video/*',
+      clearTitle: 'Drop the file and fall back to the scraped video',
+      onChange: v => patchGameMeta(gid, 'video', v),
+      onClear: () => patchGameMeta(gid, 'video', ''),
+      onFile: onFile
+    }) +
+    '<div style="font-size: 12px; color: #5c5c65; line-height: 1.5;">Muted and looping over the still art, on all three views. Leave the path empty to use the scraped video. Uploads are stored as picked &mdash; nothing here can transcode &mdash; so a clip Chromium cannot decode simply does not appear and the art shows through. ' +
+      sizeLabel(VIDEO_MAX_BYTES) + ' is the cabinet&rsquo;s limit.</div>' +
+  '</div>';
+}
+
+function gameDetailsHTML(gid, gov, raw) {
+  const meta = ensureMeta(gid, raw);
+
+  // The full record wins; /library's scalars stand in until it lands, so the
+  // first paint after a selection is not a wall of hints that then flip.
+  const scraped = key => {
+    const m = meta ? meta[key] : undefined;
+    if (m !== undefined && m !== null && m !== '') return String(m);
+    const r = raw[key];
+    return (r !== undefined && r !== null && r !== '') ? String(r) : '';
+  };
+
+  // value = the override or nothing; placeholder = the value being overridden.
+  // Revert is just "commit empty", i.e. the same delete patchGameMeta does.
+  const mk = (key, label, before, hint, rows) => ({
+    field: 'g-meta-' + key,
+    label: label,
+    value: gov[key] !== undefined ? String(gov[key]) : '',
+    placeholder: before || hint,
+    on: gov[key] !== undefined,
+    rows: rows || 0,
+    onChange: v => patchGameMeta(gid, key, v),
+    onRevert: () => patchGameMeta(gid, key, '')
+  });
+
+  const title = mk('title', 'Title', (meta && meta.name) || raw.title || '', 'Name shown on the marquee');
+  // A gamelist has no subtitle tag, so there is never a scraped "before" here.
+  const subtitle = mk('subtitle', 'Subtitle', '', 'Optional second line — the companion’s own');
+  const desc = mk('desc', 'Description', scraped('desc'), 'Not scraped — what the marquee should say', 4);
+
+  // Descriptions are opt-in per game. The designed marquee lockup is system /
+  // title / subtitle; a paragraph appearing under every game the moment the
+  // scraper wrote one would be a redesign, so the field stays inert until the
+  // user says otherwise. Off also means "no override to revert", so this rides
+  // with the rest of the entry and clears with "Clear overrides for this game".
+  const showDesc = !!gov.showDesc;
+  const descToggle =
+    `<div${h({ click: () => patchGame(gid, { showDesc: !showDesc }) })} ` +
+    'title="Show this description under the title on the Marquee and Controls Split views. Controls + Hotkeys has no room for it." ' +
+    'style="display: inline-flex; align-items: center; gap: 9px; align-self: flex-start; cursor: pointer; ' +
+    'font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 7px 12px; border-radius: 3px; ' +
+    `border: 1px solid ${showDesc ? 'rgba(229,49,43,.45)' : 'rgba(255,255,255,.12)'}; ` +
+    `background: ${showDesc ? 'rgba(229,49,43,.10)' : 'transparent'}; ` +
+    `color: ${showDesc ? '#e5312b' : '#6f6f79'};">` +
+    `<span style="font-size: 13px; line-height: 1;">${showDesc ? '◉' : '○'}</span>` +
+    'Show on the marquee</div>';
+
+  const failed = meta && meta.ok === false;
+
+  // Which overrides EmulationStation could hold if asked. Everything in the
+  // section except Subtitle, which ES has no tag for.
+  const pushable = Object.keys(ES_FIELD_MAP).filter(k => gov[k] !== undefined);
+  const pushHTML = pushable.length
+    ? `<div${h({ click: () => pushDetails(gid, raw, pushable) })} ` +
+      `title="Write ${pushable.length === 1 ? 'this field' : 'these ' + pushable.length + ' fields'} into EmulationStation itself, the way its own metadata editor would" ` +
+      'style="align-self: flex-start; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; ' +
+      'font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 10px 16px; border-radius: 3px; ' +
+      'border: 1px solid rgba(255,255,255,.16); background: transparent; color: #b9b9c1;">' +
+      `Save ${pushable.length} to EmulationStation</div>`
+    : '';
+
+  return '<div style="display: flex; flex-direction: column; gap: 18px;">' +
+    `<div style="${LABEL}">Game details</div>` +
+
+    '<div style="display: flex; flex-direction: column; gap: 16px;">' +
+      metaFieldHTML(title) +
+      metaFieldHTML(subtitle) +
+      metaFieldHTML(desc) +
+      descToggle +
+      // auto-fit rather than a fixed count: the 780-wide editor column takes
+      // three of these, a narrower pane drops to two rather than overflowing.
+      // The floor is what a "PUBLISHER + REVERT" label row needs, not a guess.
+      '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 16px 14px;">' +
+        META_FIELDS.map(f => metaFieldHTML(mk(f.key, f.label, scraped(f.key), 'not scraped'))).join('') +
+      '</div>' +
+    '</div>' +
+
+    // After the scraped scalars, before the scraped media: everything above is
+    // a value EmulationStation could also hold, everything here is ours alone.
+    tagsBlockHTML(gid) +
+
+    // Logo and video snap sit above the scraped row rather than beside Marquee
+    // art further down, because all three are answers to "what does this game
+    // look like" and the scraped row is the evidence you check them against.
+    logoBlockHTML(gid, gov) +
+
+    videoBlockHTML(gid, gov, raw, meta) +
+
+    mediaRowHTML(raw, meta, gid, [raw.title, raw.subtitle].filter(Boolean).join(' — ') || gid) +
+
+    pushHTML +
+
+    '<div style="font-size: 12px; color: #5c5c65; line-height: 1.5;">Placeholders are the value you are overriding &mdash; leave a field empty to keep it. Edits apply to the marquee straight away and stay the companion&rsquo;s own; <span style="color: #8b8b93;">Save to EmulationStation</span> writes them into Batocera&rsquo;s database too, exactly as its own metadata editor would, and hands the field back to the scraped value it just replaced. Subtitle has no EmulationStation equivalent and always stays here.' +
+      (failed ? ' <span style="color: #b9564f;">The daemon did not answer for this game, so only the values from the library list are shown.</span>' : '') +
+    '</div>' +
+  '</div>';
+}
+
+/* ------------------------------------------------------------- game editor */
+
+function gameHTML() {
+  const ov = state.ov;
+  const gid = currentGameId();
+  const g = resolveGame(gid, ov);
+  const gov = (ov.games || {})[gid] || {};
+  const raw = gameById(gid) || {};
+  const sysDef = SYSTEM_DEFAULTS[raw.system] || GENERIC_SYSTEM_DEFAULT;
+  const views = viewList();
+
+  // Real gamelist records carry no subtitle; the join collapses to the title.
+  // The `|| g.title` tail only fires on an empty library ("No games").
+  const title = [raw.title, raw.subtitle].filter(Boolean).join(' — ') || g.title;
+  const idLine = [raw.id, raw.year, raw.publisher].filter(Boolean).join('  ·  ');
+  // An empty string is a set-and-empty override (the state "Clear" leaves
+  // behind), so only a non-empty one is worth offering to clear.
+  const artOverride = typeof gov.art === 'string' && gov.art !== '';
+  const artSplitValue = typeof gov.artSplit === 'string' ? gov.artSplit : '';
+
+  const ctl = presetFor(g.controller);
+  const skins = resolveButtons(g);
+  const writeMap = patch => patchGameMap(gid, patch);
+  const readMap = () => resolveGame(gid, state.ov).map;
+  const pad = padVals(ctl, writeMap);
+
+  const fields = BUTTON_ORDER.map((k, i) => {
+    const keyId = g.map[k];
+    const key = keyId ? ctl.keys[keyId] : null;
+    const lbl = (gov.buttons && gov.buttons[k] !== undefined) ? gov.buttons[k] : ((raw.buttons || {})[k] || '');
+    return {
+      slot: k,
+      field: 'g-btn-' + k,
+      fill: skins[i].fill,
+      fg: skins[i].fg,
+      glyph: key ? key.glyph : '',
+      fs: glyphFs(key),
+      ring: ring(k),
+      title: k.toUpperCase() + (keyId ? ' — ' + keyId : ' — unmapped'),
+      on: dropProps(k, writeMap, readMap),
+      value: lbl,
+      placeholder: sysDef.buttons[k] || k.toUpperCase(),
+      onChange: v => patchGameButton(gid, k, v)
+    };
+  });
+
+  // Picking a file changes nothing on its own — the overrides only move once
+  // the crop is saved and the daemon confirms it holds the bytes. Clearing the
+  // input is what lets the same file be re-picked after a cancel.
+  const onArtFile = e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) openCropModal(gid, title, f, CROP_TARGETS.wide);
+  };
+
+  const onSplitArtFile = e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) openCropModal(gid, title, f, CROP_TARGETS.split);
+  };
+
+  const clearGame = () => {
+    const cur = state.ov;
+    const games = { ...(cur.games || {}) };
+    delete games[gid];
+    commit({ ...cur, games });
+  };
+
+  const pickController = id => {
+    const c = state.ov;
+    const games = { ...(c.games || {}) };
+    const entry = { ...(games[gid] || {}) };
+    entry.controller = id;
+    delete entry.map;                 // a new preset drops the custom mapping
+    games[gid] = entry;
+    commit({ ...c, games });
+  };
+
+  const resetMap = () => {
+    const c = state.ov;
+    const games = { ...(c.games || {}) };
+    const entry = { ...(games[gid] || {}) };
+    delete entry.map;
+    games[gid] = entry;
+    commit({ ...c, games });
+  };
+
+  return '<div style="display: flex; flex-direction: column; gap: 34px; max-width: 780px;">' +
+
+    '<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;">' +
+      '<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">' +
+        `<div style="font-size: 12px; letter-spacing: .22em; color: #e5312b; text-transform: uppercase;">${esc(g.systemName)}</div>` +
+        `<div style="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 32px; line-height: 1.1;">${esc(title)}</div>` +
+        `<div style="font-size: 13px; color: #5c5c65; font-family: ui-monospace, 'SF Mono', Menlo, monospace;">${esc(idLine)}</div>` +
+      '</div>' +
+      // The nav star alone was not discoverable — this is the labelled twin,
+      // where you are already looking when you think about a given game.
+      `<div${h({ click: () => toggleFavorite(raw) })} ` +
+      `title="Sets this game's favorite in EmulationStation itself" ` +
+      `style="flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 15px; border-radius: 3px; cursor: pointer; white-space: nowrap; ` +
+      `font-size: 12px; letter-spacing: .12em; text-transform: uppercase; ` +
+      `border: 1px solid ${raw.favorite ? 'rgba(240,192,32,.55)' : 'rgba(255,255,255,.12)'}; ` +
+      `background: ${raw.favorite ? 'rgba(240,192,32,.10)' : 'transparent'}; ` +
+      `color: ${raw.favorite ? '#f0c020' : '#b9b9c1'};">` +
+      `<span style="font-size: 14px;">★</span>${raw.favorite ? 'Favorited' : 'Favorite'}</div>` +
+    '</div>' +
+
+    gameDetailsHTML(gid, gov, raw) +
+
+    '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+      `<div style="${LABEL}">Default view on launch</div>` +
+      '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">' +
+        views.map(v => viewChoiceHTML(v, (gov.view || g.view) === v.id, () => patchGame(gid, { view: v.id }))).join('') +
+      '</div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+      `<div style="${LABEL}${artOverride ? ' color: #e5312b;' : ''}">Marquee art</div>` +
+      '<div style="display: flex; gap: 10px; align-items: center;">' +
+        `<input type="text" data-field="g-art" value="${esc(gov.art !== undefined ? gov.art : (raw.art || ''))}" placeholder="marquees/game.png"${h({ change: deferred(v => patchGame(gid, { art: v })) })} style="flex: 1; min-width: 0; ${TEXT_INPUT} padding: 11px 13px; font-size: 14px; font-family: ui-monospace, 'SF Mono', Menlo, monospace;" />` +
+        // Shown only when there is an override to drop. Until now the sole way
+        // back to the scraped art was "Clear overrides for this game", which
+        // also throws away the labels and the mapping.
+        (artOverride
+          ? `<div${h({ click: () => patchGame(gid, { art: '' }) })} title="Drop the override and use the scraped art again" style="font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 11px 16px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #6f6f79; cursor: pointer; white-space: nowrap;">Clear</div>`
+          : '') +
+        `<label style="font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 11px 16px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #b9b9c1; cursor: pointer; white-space: nowrap;">${artOverride ? 'Replace&hellip;' : 'Choose file&hellip;'}<input type="file" accept="image/*"${h({ change: onArtFile })} style="display: none;" /></label>` +
+      '</div>' +
+      '<div style="font-size: 12px; color: #5c5c65; line-height: 1.5;">Choosing a file crops it to 2560 &times; 720 and uploads it to the cabinet as <span style="font-family: ui-monospace, monospace; color: #8b8b93;">marquees/' + esc(artFileName(gid, '')) + '</span>. Type a path instead for art you put on the share yourself; scraped art usually lands in <span style="font-family: ui-monospace, monospace; color: #8b8b93;">/userdata/roms/&lt;system&gt;/images/</span>.</div>' +
+    '</div>' +
+
+    // Second slot, directly beneath the first: the two views that hand half
+    // the screen to the controls cannot show a 32:9 plate without either
+    // squashing it or throwing away its middle, and which half of a marquee
+    // survives that is a decision only the person who made the art can take.
+    // Same semantics as Marquee art throughout — including that Clear stores
+    // "" rather than deleting the key.
+    '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+      `<div style="${LABEL}${artSplitValue ? ' color: #e5312b;' : ''}">Split-view art</div>` +
+      pathRowHTML({
+        field: 'g-art-split',
+        value: artSplitValue,
+        placeholder: 'marquees/game-split.png',
+        accept: 'image/*',
+        clearTitle: 'Drop the split-view art and fall back to the marquee art',
+        onChange: v => patchGame(gid, { artSplit: v }),
+        onClear: () => patchGame(gid, { artSplit: '' }),
+        onFile: onSplitArtFile
+      }) +
+      '<div style="font-size: 12px; color: #5c5c65; line-height: 1.5;">What the <span style="color: #8b8b93;">Controls Split</span> and <span style="color: #8b8b93;">Controls + Hotkeys</span> views show in their art column. Leave it empty and those two views use the wide marquee art above. Choosing a file crops it to 1400 &times; 720 and uploads it as <span style="font-family: ui-monospace, monospace; color: #8b8b93;">marquees/' + esc(artFileName(gid, '-split')) + '</span>; type a path instead for art you put on the share yourself.</div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+      `<div style="${LABEL}">Button icons &mdash; controller preset</div>` +
+      '<div style="display: flex; flex-wrap: wrap; gap: 8px;">' +
+        controllerTabsHTML(g.controller, pickController) +
+      '</div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 14px;">' +
+      '<div style="display: flex; align-items: baseline; justify-content: space-between;">' +
+        `<div style="${LABEL}">Mapping &amp; labels &mdash; Player 1</div>` +
+        `<div${h({ click: resetMap })} style="font-size: 12px; color: #6f6f79; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.14);">Reset to preset layout</div>` +
+      '</div>' +
+      mapPanelHTML(
+        pad,
+        ctl.name + ' — drag onto the panel',
+        stickHTML('g-stick',
+          gov.stick !== undefined ? gov.stick : (raw.stick || ''),
+          sysDef.stick || '8-Way',
+          v => patchGame(gid, { stick: v })),
+        fields
+      ) +
+      '<div style="font-size: 12px; color: #5c5c65;">Press Enter inside a label to split it over two lines on the marquee.</div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 10px;">' +
+      `<div style="${LABEL}">Footnote</div>` +
+      `<input type="text" data-field="g-note" value="${esc(gov.note !== undefined ? gov.note : (raw.note || ''))}" placeholder="Hold away from opponent to block."${h({ change: deferred(v => patchGame(gid, { note: v })) })} style="${TEXT_INPUT} padding: 11px 13px; font-size: 14px;" />` +
+    '</div>' +
+
+    `<div${h({ click: clearGame })} style="align-self: flex-start; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #6f6f79; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.14); padding-bottom: 3px;">Clear overrides for this game</div>` +
+  '</div>';
+}
+
+/* ----------------------------------------------------------- system editor */
+
+function systemHTML() {
+  const ov = state.ov;
+  const lib = getLibrary();
+  const sid = state.sysId;
+  const sdef = SYSTEM_DEFAULTS[sid] || GENERIC_SYSTEM_DEFAULT;
+  const sov = (ov.systems || {})[sid] || {};
+  const views = viewList();
+
+  const sctlId = sysController(sid);
+  const sctl = presetFor(sctlId);
+  const sysMap = () => {
+    const out = {};
+    BUTTON_ORDER.forEach(k => {
+      out[k] = (sov.map && sov.map[k] !== undefined) ? sov.map[k] : (sctl.map[k] || '');
+    });
+    return out;
+  };
+  const writeMap = patch => patchSystemMap(sid, patch);
+  const pad = padVals(sctl, writeMap);
+  const resolvedMap = sysMap();
+
+  const fields = BUTTON_ORDER.map(k => {
+    const keyId = resolvedMap[k];
+    const key = keyId ? sctl.keys[keyId] : null;
+    const lbl = (sov.buttons && sov.buttons[k] !== undefined) ? sov.buttons[k] : (sdef.buttons[k] || '');
+    return {
+      slot: k,
+      field: 's-btn-' + k,
+      fill: buttonSkin(key ? key.fill : (lbl ? ARCADE_RED : '#4a1a18')),
+      fg: key ? key.fg : '#ffffff',
+      glyph: key ? key.glyph : '',
+      fs: glyphFs(key),
+      ring: ring(k),
+      title: k.toUpperCase() + (keyId ? ' — ' + keyId : ' — unmapped'),
+      on: dropProps(k, writeMap, sysMap),
+      value: lbl,
+      placeholder: k.toUpperCase(),
+      onChange: v => patchSystemButton(sid, k, v)
+    };
+  });
+
+  const pickController = id => {
+    const c = state.ov;
+    const systems = { ...(c.systems || {}) };
+    const entry = { ...(systems[sid] || {}) };
+    entry.controller = id;
+    delete entry.map;
+    systems[sid] = entry;
+    commit({ ...c, systems });
+  };
+
+  return '<div style="display: flex; flex-direction: column; gap: 30px; max-width: 780px;">' +
+
+    '<div style="display: flex; flex-direction: column; gap: 6px;">' +
+      '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 32px;">System defaults</div>' +
+      '<div style="font-size: 14px; color: #6f6f79; line-height: 1.5;">Every game on a system falls back to these labels and to this launch view when it has nothing of its own.</div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-wrap: wrap; gap: 8px;">' +
+      lib.systems.map(s => {
+        const c = chip(s.id === sid);
+        return `<div${h({ click: () => { state.sysId = s.id; render(); } })} style="padding: 8px 14px; border-radius: 3px; font-size: 13px; cursor: pointer; border: 1px solid ${c.bd}; background: ${c.bg}; color: ${c.fg};">${esc(s.name)}</div>`;
+      }).join('') +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+      `<div style="${LABEL}">Default view</div>` +
+      '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">' +
+        views.map(v => viewChoiceHTML(v, (sov.view || sdef.view) === v.id, () => patchSystem(sid, { view: v.id }))).join('') +
+      '</div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 12px;">' +
+      `<div style="${LABEL}">Controller preset</div>` +
+      '<div style="display: flex; flex-wrap: wrap; gap: 8px;">' +
+        controllerTabsHTML(sctlId, pickController) +
+      '</div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 14px;">' +
+      `<div style="${LABEL}">Inherited mapping &amp; labels</div>` +
+      mapPanelHTML(
+        pad,
+        sctl.name + ' — drag onto the panel',
+        stickHTML('s-stick',
+          sov.stick !== undefined ? sov.stick : (sdef.stick || ''),
+          'D-Pad',
+          v => patchSystem(sid, { stick: v })),
+        fields
+      ) +
+    '</div>' +
+  '</div>';
+}
+
+/* ---------------------------------------------------------- hotkeys editor */
+// Key capture. Click a key cell, press the key, done — no need to know that
+// Exit is spelled "Esc" and the emulator menu "F1".
+//
+// Escape MUST be capturable (it is the cabinet's Exit bind), so it cannot also
+// mean cancel. Cancel is: click anywhere off the armed cell, the banner's
+// Cancel button, or the window losing focus.
+//
+// Every listener lives on window/document, never on a rendered node. render()
+// rebuilds the editor's innerHTML wholesale, so a listener hung off the input
+// would be destroyed by any unrelated save while the armed state (which lives
+// in `state`, and therefore survives) still claimed to be capturing. They are
+// added in armCapture and removed in disarmCapture, the only two places, so a
+// stray keydown handler can never outlive capture and eat the admin's typing.
+
+let capHandlers = null;
+
+function armCapture(i) {
+  disarmCapture();                     // only one cell can ever be capturing
+  state.hkCap = i;
+
+  const onKey = e => {
+    e.preventDefault();                // or F1 opens help, Tab moves focus…
+    e.stopPropagation();
+    const mods = hotkeyModifiers(e).join('+');
+    if (isModifierKeyEvent(e)) {       // still deciding: show them piling up
+      if (mods !== state.hkMods) { state.hkMods = mods; state.hkMsg = ''; render(); }
+      return;
+    }
+    const key = keyEventToHotkey(e);
+    if (!key) {
+      state.hkMods = mods;
+      state.hkMsg = 'That press cannot be sent to the cabinet — try another.';
+      render();
+      return;
+    }
+    const idx = state.hkCap;
+    const l = hotkeyList().slice();
+    l[idx] = { ...l[idx], key: key, combo: undefined };
+    disarmCapture();                   // before commit(): commit() re-renders
+    commit({ ...state.ov, hotkeys: l });
+  };
+
+  const onKeyUp = e => {
+    if (!isModifierKeyEvent(e)) return;
+    const mods = hotkeyModifiers(e).join('+');
+    if (mods !== state.hkMods) { state.hkMods = mods; render(); }
+  };
+
+  // Any mousedown that is not on the armed cell ends capture. That includes
+  // the banner's own two buttons, which is why they carry data-* markers
+  // instead of h() handlers: disarming re-renders, so the click that follows
+  // would land on a node that no longer exists.
+  const onDown = e => {
+    const t = e.target;
+    const near = sel => (t && t.closest) ? t.closest(sel) : null;
+    if (near('[data-hkcap]')) return;
+    const idx = state.hkCap;
+    const wantType = !!near('[data-hktype]');
+    disarmCapture();
+    render();
+    if (wantType) {
+      const el = document.querySelector('[data-field="hk-key-' + idx + '"]');
+      if (el) { el.focus(); el.select(); }
+    }
+  };
+
+  const onBlur = () => { disarmCapture(); render(); };
+
+  capHandlers = { onKey, onKeyUp, onDown, onBlur };
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKeyUp, true);
+  document.addEventListener('mousedown', onDown, true);
+  window.addEventListener('blur', onBlur);
+  render();
+}
+
+function disarmCapture() {
+  if (capHandlers) {
+    window.removeEventListener('keydown', capHandlers.onKey, true);
+    window.removeEventListener('keyup', capHandlers.onKeyUp, true);
+    document.removeEventListener('mousedown', capHandlers.onDown, true);
+    window.removeEventListener('blur', capHandlers.onBlur);
+    capHandlers = null;
+  }
+  state.hkCap = null;
+  state.hkMods = '';
+  state.hkMsg = '';
+}
+
+function hotkeysHTML() {
+  const hks = hotkeyList();
+  const writeHk = list => commit({ ...state.ov, hotkeys: list });
+  const endpointValue = state.ov.endpoint !== undefined ? state.ov.endpoint : DEFAULT_ENDPOINT;
+  const armedRow = state.hkCap;
+
+  const cell = (field, value, extra, onChange) =>
+    `<input type="text" data-field="${field}" value="${esc(value)}"${h({ change: deferred(onChange) })} style="min-width: 0; background: #131317; border-radius: 3px; padding: 9px 11px; font-size: 13px; ${extra}" />`;
+
+  // The key cell is the one that also captures. Amber = the daemon's
+  // keysym_for() would refuse this value, so the tap would 400 on the cabinet.
+  const keyCell = (i, value, onChange) => {
+    const armed = armedRow === i;
+    const bad = !!value && !hotkeyIsSendable(value);
+    const shown = armed ? (state.hkMods ? state.hkMods + '+…' : 'Press any key…') : value;
+    const bd = armed ? '#e5312b' : (bad ? 'rgba(240,192,32,.6)' : 'rgba(229,49,43,.3)');
+    const fg = armed ? '#ff6a60' : (bad ? '#f0c020' : '#e5312b');
+    const title = bad
+      ? 'The daemon will refuse this: up to 4 parts joined by +, each 1-16 characters of letters, digits or _.'
+      : 'Click to press the key you want, or use the banner’s “Type it instead”.';
+    return `<input type="text" data-field="hk-key-${i}"${armed ? ' data-hkcap="1" readonly' : ''}` +
+      ` value="${esc(shown)}" title="${esc(title)}"` +
+      h({ change: deferred(onChange), click: () => { if (armedRow !== i) armCapture(i); } }) +
+      ` style="min-width: 0; background: ${armed ? 'rgba(229,49,43,.10)' : '#131317'}; border-radius: 3px;` +
+      ` padding: 9px 11px; font-size: 13px; cursor: ${armed ? 'default' : 'pointer'};` +
+      ` border: 1px solid ${bd}; color: ${fg}; font-family: ui-monospace, monospace; text-align: center;" />`;
+  };
+
+  const btn = (marker, text) =>
+    `<div ${marker} style="font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 7px 12px; border: 1px solid rgba(255,255,255,.18); border-radius: 3px; color: #d7d7dc; cursor: pointer; white-space: nowrap;">${text}</div>`;
+
+  const banner = armedRow === null ? '' :
+    '<div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid rgba(229,49,43,.55); background: rgba(229,49,43,.10); border-radius: 4px;">' +
+      `<div style="font-family: 'Chakra Petch', sans-serif; font-weight: 700; font-size: 16px; color: #ff6a60;">${state.hkMods ? esc(state.hkMods) + '+…' : 'Press any key…'}</div>` +
+      `<div style="flex: 1; min-width: 200px; font-size: 13px; color: ${state.hkMsg ? '#f0c020' : '#9a9aa3'}; line-height: 1.5;">` +
+        (state.hkMsg ? esc(state.hkMsg)
+                     : 'Binding row ' + (armedRow + 1) + ' — <b style="color: #d7d7dc;">' +
+                       esc(hks[armedRow] ? (hks[armedRow].label || 'this row') : 'this row') +
+                       '</b>. Escape is captured like any other key, so click away or use Cancel to back out.') +
+      '</div>' +
+      btn('data-hktype', 'Type it instead') +
+      btn('data-hkcancel', 'Cancel') +
+    '</div>';
+
+  const rows = hks.map((hk, i) => {
+    const keyVal = hk.key || (hk.combo || []).join(' / ');
+    return '<div style="display: contents;">' +
+      keyCell(i, keyVal,
+        v => { const l = hks.slice(); l[i] = { ...hk, key: v, combo: undefined }; writeHk(l); }) +
+      cell('hk-label-' + i, hk.label || '',
+        'border: 1px solid rgba(255,255,255,.11); color: #e8e8ec;',
+        v => { const l = hks.slice(); l[i] = { ...hk, label: v }; writeHk(l); }) +
+      cell('hk-desc-' + i, hk.desc || '',
+        'border: 1px solid rgba(255,255,255,.11); color: #9a9aa3;',
+        v => { const l = hks.slice(); l[i] = { ...hk, desc: v }; writeHk(l); }) +
+      `<div${h({ click: () => { const l = hks.slice(); l.splice(i, 1); writeHk(l); } })} style="text-align: center; color: #55555e; cursor: pointer; font-size: 18px; line-height: 1;">&times;</div>` +
+    '</div>';
+  }).join('');
+
+  return '<div style="display: flex; flex-direction: column; gap: 26px; max-width: 900px;">' +
+
+    '<div style="display: flex; flex-direction: column; gap: 6px;">' +
+      '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 32px;">Hotkeys</div>' +
+      '<div style="font-size: 14px; color: #6f6f79; line-height: 1.55;">The marquee\'s third view is a live keypad: tapping a key sends that keystroke to the machine. Defaults are the standard Batocera / RetroArch binds. <span style="color: #9a9aa3;">Click a key cell and press the key you want — hold Ctrl / Alt / Shift for a combo.</span></div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 8px;">' +
+      `<div style="${LABEL}">Send keystrokes to</div>` +
+      `<input type="text" data-field="endpoint" value="${esc(endpointValue)}" placeholder="http://localhost:1234/key"${h({ change: deferred(v => commit({ ...state.ov, endpoint: v })) })} style="width: 100%; max-width: 440px; ${TEXT_INPUT} padding: 10px 12px; font-size: 13px; font-family: ui-monospace, monospace;" />` +
+      '<div style="font-size: 12px; color: #5c5c65; line-height: 1.55;">The marquee POSTs <span style="font-family: ui-monospace, monospace; color: #8b8b93;">{ id, key, label }</span> here on every tap. If the page defines <span style="font-family: ui-monospace, monospace; color: #8b8b93;">window.batoceraSendKey()</span> that is called instead and no request is made.</div>' +
+    '</div>' +
+
+    banner +
+
+    '<div style="display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr) 34px; gap: 10px 14px; align-items: center;">' +
+      '<div style="font-size: 10px; letter-spacing: .2em; color: #4e4e57; text-transform: uppercase;">Key sent</div>' +
+      '<div style="font-size: 10px; letter-spacing: .2em; color: #4e4e57; text-transform: uppercase;">Action</div>' +
+      '<div style="font-size: 10px; letter-spacing: .2em; color: #4e4e57; text-transform: uppercase;">Note</div>' +
+      '<div></div>' +
+      rows +
+    '</div>' +
+
+    (hks.some(hk => { const v = hk.key || (hk.combo || []).join(' / '); return v && !hotkeyIsSendable(v); })
+      ? '<div style="font-size: 12px; color: #f0c020; line-height: 1.55; margin-top: -14px;">The amber rows will be refused by the daemon and nothing will be sent. A key is up to four parts joined by <span style="font-family: ui-monospace, monospace;">+</span>, each one 1–16 characters of letters, digits or <span style="font-family: ui-monospace, monospace;">_</span> — <span style="font-family: ui-monospace, monospace;">Esc</span>, <span style="font-family: ui-monospace, monospace;">F1</span>, <span style="font-family: ui-monospace, monospace;">ctrl+shift+F1</span>.</div>'
+      : '') +
+
+    '<div style="display: flex; gap: 10px;">' +
+      `<div${h({ click: () => writeHk(hks.concat([{ id: 'hk' + Date.now(), key: '', label: 'New action', desc: '' }])) })} style="font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 9px 15px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #b9b9c1; cursor: pointer;">Add row</div>` +
+      `<div${h({ click: () => { const n = { ...state.ov }; delete n.hotkeys; commit(n); } })} style="font-size: 12px; letter-spacing: .12em; text-transform: uppercase; padding: 9px 15px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #6f6f79; cursor: pointer;">Restore defaults</div>` +
+    '</div>' +
+  '</div>';
+}
+
+/* ------------------------------------------------------------ views editor */
+
+function viewsHTML() {
+  const views = viewList();
+  const writeViews = list => commit({ ...state.ov, views: list });
+
+  const rows = views.map((v, i) =>
+    '<div style="display: grid; grid-template-columns: 32px minmax(0, 1fr) 200px 76px; gap: 14px; align-items: center; background: #0e0e12; border: 1px solid rgba(255,255,255,.07); border-radius: 4px; padding: 14px 16px;">' +
+      `<div style="font-family: ui-monospace, monospace; font-size: 15px; color: #e5312b;">${esc(String(i + 1).padStart(2, '0'))}</div>` +
+      `<input type="text" data-field="view-name-${i}" value="${esc(v.name)}"${h({ change: deferred(val => { const l = views.map(x => ({ ...x })); l[i].name = val; writeViews(l); }) })} style="min-width: 0; ${TEXT_INPUT} padding: 9px 12px; font-size: 14px; font-family: 'Chakra Petch', sans-serif; font-weight: 600;" />` +
+      `<div style="font-family: ui-monospace, monospace; font-size: 12px; color: #55555e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(v.id)}</div>` +
+      '<div style="display: flex; gap: 6px; justify-content: flex-end;">' +
+        `<div${h({ click: () => { if (i === 0) return; const l = views.map(x => ({ ...x })); const t = l[i - 1]; l[i - 1] = l[i]; l[i] = t; writeViews(l); } })} style="width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #b9b9c1; cursor: pointer; font-size: 13px;">&uarr;</div>` +
+        `<div${h({ click: () => { if (i === views.length - 1) return; const l = views.map(x => ({ ...x })); const t = l[i + 1]; l[i + 1] = l[i]; l[i] = t; writeViews(l); } })} style="width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; color: #b9b9c1; cursor: pointer; font-size: 13px;">&darr;</div>` +
+      '</div>' +
+    '</div>'
+  ).join('');
+
+  return '<div style="display: flex; flex-direction: column; gap: 26px; max-width: 760px;">' +
+    '<div style="display: flex; flex-direction: column; gap: 6px;">' +
+      '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 32px;">Views</div>' +
+      '<div style="font-size: 14px; color: #6f6f79; line-height: 1.55;">Rename them and set the order the marquee cycles through when you tap the screen.</div>' +
+    '</div>' +
+    '<div style="display: flex; flex-direction: column; gap: 10px;">' + rows + '</div>' +
+  '</div>';
+}
+
+/* ------------------------------------------------------- appearance editor */
+
+function lookHTML() {
+  const style = { ...DEFAULT_STYLE, ...(state.ov.style || {}) };
+  const setStyle = patch => {
+    const cur = state.ov;
+    commit({ ...cur, style: { ...DEFAULT_STYLE, ...(cur.style || {}), ...patch } });
+  };
+
+  const swatches = ACCENTS.map(hex =>
+    `<div${h({ click: () => setStyle({ accent: hex }) })} style="width: 46px; height: 46px; border-radius: 4px; cursor: pointer; background: ${esc(hex)}; outline: ${style.accent === hex ? '2px solid #f2f2f4' : '2px solid transparent'}; outline-offset: 3px;"></div>`
+  ).join('');
+
+  const opts = (dict, field) => Object.keys(dict).map(id => {
+    const c = chip(style[field] === id);
+    return `<div${h({ click: () => setStyle({ [field]: id }) })} style="padding: 9px 15px; border-radius: 3px; font-size: 13px; cursor: pointer; border: 1px solid ${c.bd}; background: ${c.bg}; color: ${c.fg};">${esc(dict[id].name)}</div>`;
+  }).join('');
+
+  const block = (label, body) =>
+    '<div style="display: flex; flex-direction: column; gap: 10px;">' +
+      `<div style="${LABEL}">${label}</div>` +
+      '<div style="display: flex; flex-wrap: wrap; gap: 8px;">' + body + '</div>' +
+    '</div>';
+
+  return '<div style="display: flex; flex-direction: column; gap: 30px; max-width: 760px;">' +
+    '<div style="display: flex; flex-direction: column; gap: 6px;">' +
+      '<div style="font-family: \'Chakra Petch\', sans-serif; font-weight: 700; font-size: 32px;">Appearance</div>' +
+      '<div style="font-size: 14px; color: #6f6f79; line-height: 1.55;">Applies to every view on the marquee. The previews on the right update as you change it.</div>' +
+    '</div>' +
+
+    '<div style="display: flex; flex-direction: column; gap: 10px;">' +
+      `<div style="${LABEL}">Accent</div>` +
+      '<div style="display: flex; flex-wrap: wrap; gap: 10px;">' + swatches + '</div>' +
+    '</div>' +
+
+    block('Backdrop behind the art', opts(BACKDROPS, 'backdrop')) +
+    block('Scanlines', opts(SCANLINES, 'scanlines')) +
+    block('Attract sweep', opts(SWEEPS, 'sweep')) +
+    block('Idle drift', opts(DRIFTS, 'drift')) +
+
+    `<div${h({ click: () => { const n = { ...state.ov }; delete n.style; commit(n); } })} style="align-self: flex-start; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #6f6f79; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.14); padding-bottom: 3px;">Reset appearance</div>` +
+  '</div>';
+}
+
+function editorHTML() {
+  // Navigating away from the hotkeys tab ends any capture in progress — the
+  // armed cell is about to stop existing, and its window listener must not
+  // outlive it. Safe to call here: disarmCapture() only touches state and the
+  // listener table, it never renders.
+  if (state.hkCap !== null && state.sel.kind !== 'hotkeys') disarmCapture();
+  switch (state.sel.kind) {
+    case 'game': return gameHTML();
+    case 'system': return systemHTML();
+    case 'hotkeys': return hotkeysHTML();
+    case 'views': return viewsHTML();
+    case 'look': return lookHTML();
+    default: return '';
+  }
+}
+
+/* ------------------------------------------------------------ preview rail */
+// Reconciled in place, never rebuilt: re-creating (or reparenting) an iframe
+// reloads it, and the design only wants a reload when the stamp moves — i.e.
+// after a save actually landed.
+
+const pvRows = new Map();
+
+function pvRow() {
+  const row = document.createElement('div');
+  row.style.cssText = 'display: flex; flex-direction: column; gap: 8px;';
+  const head = document.createElement('div');
+  head.style.cssText = 'display: flex; align-items: baseline; justify-content: space-between;';
+  const nameEl = document.createElement('div');
+  nameEl.style.cssText = "font-family: 'Chakra Petch', sans-serif; font-weight: 600; font-size: 13px; letter-spacing: .14em; text-transform: uppercase;";
+  const tagEl = document.createElement('div');
+  tagEl.style.cssText = 'font-size: 10px; letter-spacing: .16em; color: #4e4e57; text-transform: uppercase;';
+  head.appendChild(nameEl);
+  head.appendChild(tagEl);
+  const box = document.createElement('div');
+  box.style.cssText = 'width: 512px; height: 144px; overflow: hidden; border: 1px solid rgba(255,255,255,.09); border-radius: 3px; background: #000;';
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width: 2560px; height: 720px; border: 0; transform: scale(0.2); transform-origin: top left; pointer-events: none;';
+  box.appendChild(frame);
+  row.appendChild(head);
+  row.appendChild(box);
+  return { row, nameEl, tagEl, box, frame };
+}
+
+function renderPreviews() {
+  const host = document.getElementById('pvlist');
+  const gid = currentGameId();
+  const g = resolveGame(gid, state.ov);
+  const gov = (state.ov.games || {})[gid] || {};
+  const active = gov.view || g.view;
+  const list = viewList();
+
+  document.getElementById('pvgid').textContent = gid;
+
+  for (const [id, rec] of [...pvRows]) {
+    if (!list.some(v => v.id === id)) { rec.row.remove(); pvRows.delete(id); }
+  }
+
+  list.forEach((v, i) => {
+    let rec = pvRows.get(v.id);
+    if (!rec) { rec = pvRow(); pvRows.set(v.id, rec); }
+    if (host.children[i] !== rec.row) host.insertBefore(rec.row, host.children[i] || null);
+
+    const on = v.id === active;
+    rec.nameEl.textContent = v.name;
+    rec.nameEl.style.color = on ? '#ff6a60' : '#8b8b93';
+    rec.tagEl.textContent = on ? 'launch default' : '';
+    rec.box.style.borderColor = on ? 'rgba(229,49,43,.45)' : 'rgba(255,255,255,.09)';
+    rec.frame.setAttribute('title', v.name);
+
+    // sse=0: previews are stills that reload on the save stamp; three live
+    // EventSources here would starve the browser's per-host connection pool
+    // and with it this page's own PUTs.
+    const src = '/marquee/?chrome=0&sse=0&game=' + encodeURIComponent(gid) +
+      '&view=' + encodeURIComponent(v.id) + '&r=' + state.stamp;
+    if (rec.frame.getAttribute('src') !== src) rec.frame.setAttribute('src', src);
+  });
+}
+
+/* ------------------------------------------------------------------ render */
+// One render() rebuilds the nav and the editor from state. Caret discipline:
+// the active field is tracked by its stable data-field id, and its selection
+// is restored after the rebuild; pane scroll offsets survive too.
+
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || !el.getAttribute) return null;
+  const field = el.getAttribute('data-field');
+  if (!field) return null;
+  let s = null, e = null;
+  try { s = el.selectionStart; e = el.selectionEnd; } catch (err) { /* not a text field */ }
+  return { field, s, e };
+}
+
+function restoreFocus(snap) {
+  if (!snap) return;
+  const el = document.querySelector('[data-field="' + snap.field + '"]');
+  if (!el) return;
+  try {
+    el.focus();
+    if (snap.s !== null && snap.s !== undefined && el.setSelectionRange) {
+      el.setSelectionRange(snap.s, snap.e);
+    }
+  } catch (err) { /* field cannot take a selection */ }
+}
+
+function render() {
+  if (!state.ready) return;
+  H = [];
+
+  const navEl = document.getElementById('nav');
+  const edEl = document.getElementById('editor');
+  const snap = captureFocus();
+  const navTop = navEl.scrollTop;
+  const edTop = edEl.scrollTop;
+
+  const navMarkup = navHTML();
+  const edMarkup = editorHTML();
+
+  document.getElementById('saved').textContent = state.saved;
+  navEl.innerHTML = navMarkup;
+  edEl.innerHTML = edMarkup;
+  bind(navEl);
+  bind(edEl);
+
+  navEl.scrollTop = navTop;
+  edEl.scrollTop = edTop;
+  restoreFocus(snap);
+
+  renderPreviews();
+}
+
+/* -------------------------------------------------------------------- boot */
+
+document.getElementById('resetall').addEventListener('click', () => commit({}));
+
+(async function boot() {
+  await loadLibrary();
+  state.ov = await fetchOverrides();
+  const lib = getLibrary();
+  state.sel = { kind: 'game', id: lib.games[0] ? lib.games[0].id : null };
+  state.sysId = lib.systems[0] ? lib.systems[0].id : 'arcade';
+  state.ready = true;
+  render();
+})();
+</script>
+</body>
+</html>

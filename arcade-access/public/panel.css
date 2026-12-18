@@ -1,0 +1,160 @@
+/* Shared access controls on the Fire and Pi. Keep the physical kiosk pointer hidden. */
+html,body,body *,dialog::backdrop { cursor:none!important; }
+#access-badge,#access-lock {
+  height:var(--touch); max-width:19vw; padding-inline:clamp(12px,1.6vw,26px);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:none;
+  font-size:clamp(14px,1.24vw,19px);
+}
+#access-badge { color:var(--mint); background:#18352f; border-color:#366758; font-weight:700; }
+#access-badge:disabled { background:none; border-color:transparent; color:var(--ink); padding-inline:6px; }
+/* The chooser already names the player and current step. */
+body:has(#access-overlay:not([hidden]) #access-selection:not([hidden])) #access-badge { display:none; }
+#access-lock:enabled { color:#ffc3b2; border-color:#7d5350; background:#34262d; }
+#access-badge:enabled:active,#access-lock:enabled:active { filter:brightness(1.2); }
+#access-overlay {
+  position:fixed; inset:var(--header) 0 0; z-index:80; background:var(--bg); color:var(--ink);
+  display:flex; align-items:center; justify-content:center; padding:var(--gutter);
+}
+#access-overlay h1 { font:700 clamp(25px,2.7vw,40px)/1.15 var(--heading); letter-spacing:-.02em; margin:0; }
+#access-overlay p { color:var(--muted); font-size:var(--text); line-height:1.4; }
+#access-setup { text-align:center; max-width:60ch; }
+#access-setup p { margin:10px 0; }
+#access-code { display:block; font-size:38px; letter-spacing:8px; color:var(--mint); margin:18px 0; }
+#access-continue { padding-inline:24px; margin-top:8px; color:#10251d; background:var(--mint); }
+#access-confirm { z-index:99; }
+#access-confirm h2,#access-confirm-description { overflow-wrap:anywhere; }
+#access-confirm .actions { display:flex; justify-content:flex-end; gap:12px; flex-wrap:wrap; }
+#access-confirm button { height:auto; min-height:50px; min-width:110px; padding:8px 16px; }
+#access-confirm .primary { background:var(--mint); color:#10251d; border-color:var(--mint); }
+#access-confirm-message { font-size:15px; color:#ffccaa; background:#392b20; border-radius:7px; padding:9px 12px; margin:0 0 18px; }
+#access-confirm button:disabled { opacity:.5; }
+#access-notice {
+  position:fixed; z-index:100; left:var(--gutter); right:var(--gutter); bottom:calc(var(--footer) + 8px);
+  padding:12px 16px; border:1px solid #d7a46e; border-radius:10px; background:#392b20;
+  color:#ffe4c8; pointer-events:none;
+}
+#access-notice[data-kind="readiness"] { border-color:#5a7a91; background:#1b2d3d; color:#d5eafc; }
+
+#access-selection { width:100%; max-width:1260px; height:100%; min-height:0; display:flex; flex-direction:column; }
+.selection-heading,.selection-navigation { display:flex; align-items:center; gap:10px; }
+.selection-heading { justify-content:space-between; flex:none; }
+.selection-heading>div:first-child { min-width:0; }
+#access-overlay #access-selection-profile { color:var(--mint); margin-top:3px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+#access-selection-title { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; outline:none; }
+.selection-navigation button { min-width:90px; padding-inline:15px; }
+#access-overlay #access-selection-help { margin:6px 0 14px; font-size:clamp(14px,1.32vw,19px); flex:none; }
+#access-selection-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gutter); align-content:center; flex:1; padding-bottom:6vh; margin-inline:4vw; }
+#access-selection-options button {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
+  height:clamp(180px,40vh,300px); padding:18px; border-color:var(--edge);
+  background:var(--surface); border-radius:var(--radius);
+}
+#access-selection-options svg { font-size:clamp(40px,5vw,70px); color:var(--mint); stroke-width:1.45; }
+#access-selection-options button+button svg { color:var(--accent); }
+#access-selection-options strong { font:700 clamp(24px,2.5vw,36px)/1.2 var(--heading); }
+#access-selection-options small { font-size:var(--text); color:var(--muted); font-weight:500; }
+#access-selection-options button:enabled:active { background:var(--active); border-color:var(--accent); }
+#access-selection-profiles,#access-selection-games { min-height:0; flex:1; display:flex; flex-direction:column; gap:var(--gap); }
+#access-profile-list,#access-game-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--gap); overflow:auto; min-height:0; align-content:start; padding:3px; }
+.selection-profile-card { display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:7px; height:clamp(96px,17vh,160px); padding:14px 18px; color:var(--ink); border-color:var(--line); background:var(--surface); text-align:left; }
+.selection-profile-card strong,.selection-game-details strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; line-height:1.2; }
+.selection-profile-card strong { font-size:clamp(19px,1.85vw,28px); }
+.selection-profile-card small { font-size:.9em; color:var(--muted); }
+.selection-search { display:flex; align-items:center; gap:12px; flex:none; }
+.selection-search label { white-space:nowrap; }
+.selection-search input {
+  min-width:0; flex:1; height:var(--touch); padding:6px 12px; background:var(--surface); border:1px solid var(--edge);
+  border-radius:9px; color:var(--ink); font:inherit; user-select:text;
+}
+.selection-search span { font-size:.9em; color:var(--muted); white-space:nowrap; min-width:65px; text-align:right; }
+#access-game-list { flex:1; touch-action:pan-y; overscroll-behavior:contain; }
+.selection-game-card { display:flex; align-items:center; gap:12px; height:clamp(90px,15vh,148px); text-align:left; padding:9px; color:var(--ink); background:var(--surface); border-color:var(--line); }
+.selection-game-cover { position:relative; display:grid; place-items:center; height:100%; aspect-ratio:3/4; flex:none; overflow:hidden; background:#0b1420; border-radius:5px; color:var(--muted); font-size:25px; }
+.selection-game-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#0b1420; }
+.selection-game-details { min-width:0; }
+.selection-game-details small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:6px; font-weight:500; color:var(--muted); }
+#access-overlay .selection-empty { grid-column:1/-1; text-align:center; padding:30px 12px; }
+#access-games-more { flex:none; }
+#access-selection button:disabled { opacity:.5; }
+@media(max-width:900px),(max-height:560px) {
+  #access-badge,#access-lock { font-size:14px; padding-inline:12px; max-width:16vw; }
+  #access-overlay #access-selection-title { font-size:23px; }
+  #access-overlay #access-selection-profile { font-size:14px; margin:0; }
+  #access-overlay #access-selection-help { margin:4px 0 9px; }
+  #access-selection-options { gap:12px; margin-inline:0; }
+}
+@media(max-width:650px) {
+  #access-badge,#access-lock { font-size:13px; padding-inline:8px; max-width:22vw; }
+  #access-selection-options button { padding:12px; }
+  #access-selection-options strong { font-size:20px; }
+  #access-selection-options small { font-size:13px; }
+  #access-profile-list,#access-game-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .selection-search label { display:none; }
+  .selection-navigation { gap:5px; }
+  .selection-navigation button { min-width:62px; padding-inline:8px; }
+}
+#access-search-keyboard{display:flex;flex-direction:column;gap:4px;flex:0 0 auto;padding:6px;border:1px solid #42566a;border-radius:9px;background:#101b28}
+.search-keyboard-row{display:flex;gap:4px;justify-content:center}.search-keyboard-row:nth-child(3){padding:0 22px}.search-keyboard-row:nth-child(4){padding:0 38px}
+#access-search-keyboard .search-key{flex:1;min-width:0;height:clamp(34px,6.8vh,58px);min-height:34px;padding:0 5px;font-size:17px;font-weight:600;color:#edf5fc;background:#263c51;border-color:#4d657b;touch-action:manipulation}
+#access-search-keyboard .search-key:active:not(:disabled){background:#78e0b0;color:#10251d}
+#access-search-keyboard [data-key="Backspace"]{flex:1.7;font-size:22px}#access-search-keyboard [data-key="Space"]{flex:4}#access-search-keyboard [data-key="Done"]{flex:1.6;background:#78e0b0;color:#10251d;border-color:#78e0b0}
+#access-search-keyboard .search-keyboard-row:last-child .search-key{height:clamp(38px,7vh,60px);min-height:38px;font-size:16px}
+#access-selection[data-keyboard="open"] #access-selection-profile,#access-selection[data-keyboard="open"] #access-selection-help,#access-selection[data-keyboard="open"] #access-games-more{display:none}
+#access-selection[data-keyboard="open"] .selection-heading{margin-bottom:7px}#access-selection[data-keyboard="open"] .selection-navigation button{height:40px}
+#access-selection[data-keyboard="open"] #access-selection-games{gap:6px}#access-selection[data-keyboard="open"] #access-game-list{min-height:84px}
+#access-selection[data-keyboard="open"] .selection-game-card{height:80px}#access-selection[data-keyboard="open"] .selection-game-cover{height:62px;width:43px;flex-basis:43px}
+#access-selection[data-keyboard="open"] .selection-game-details small{margin-top:4px}
+
+/* PIN mode makes the underlying page inert. The lock and reader indicators
+   keep their original positions outside the keypad on the small Pi. */
+body[data-pin-entry="true"]>header,body[data-pin-entry="true"]>main,body[data-pin-entry="true"]>footer,body[data-pin-entry="true"]>#control-confirm { visibility:hidden; }
+#access-overlay[data-mode=pin] { inset:0; z-index:90; padding:18px 12px; overflow:auto; }
+#access-overlay .unlock { margin:auto; width:min(46vw,435px); }
+#access-overlay #access-heading {
+  font-size:clamp(24px,2.45vw,34px); text-align:center; margin:0 0 clamp(12px,2.1vh,20px);
+  outline:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#access-pin {
+  box-sizing:border-box; width:100%; height:clamp(50px,8.6vh,78px); font:600 clamp(24px,2.35vw,36px) system-ui,sans-serif;
+  text-align:center; background:#0a111c; color:var(--ink); border:1px solid var(--edge); border-radius:12px;
+  letter-spacing:.35em; margin:0 0 clamp(10px,2vh,20px); padding-left:.35em;
+}
+#access-pin::placeholder { color:#53677b; }
+#access-keypad { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(7px,1.5vh,16px); }
+#access-keypad button { height:clamp(48px,9.45vh,88px); border-color:var(--line); font-size:clamp(24px,2.25vw,36px); padding:0; font-variant-numeric:tabular-nums; }
+#access-keypad button:nth-child(10) { font-size:clamp(16px,1.65vw,24px); }
+#access-keypad button:enabled:active { background:var(--active); border-color:var(--mint); }
+#access-keypad .primary { grid-column:span 3; font-size:clamp(18px,1.62vw,25px); }
+#access-keypad .primary:enabled { color:#10251d; background:var(--mint); }
+#access-overlay #access-message { margin-top:10px; font-size:var(--text); line-height:1.35; text-align:center; color:#ffd2b2; }
+#access-pin-back,#access-pin-help { position:absolute; top:var(--gutter); }
+#access-pin-back { left:var(--gutter); }
+#access-pin-help { right:var(--gutter); width:var(--touch); font-size:22px; border-radius:50%; }
+#access-pin-help-popover { position:absolute; z-index:2; top:calc(var(--touch) + var(--gutter) + 8px); right:var(--gutter); width:min(340px,86vw); padding:18px; background:var(--raised); border:1px solid var(--edge); border-radius:12px; }
+#access-overlay #access-pin-help-popover p { margin:0 0 14px; color:var(--ink); }
+#access-pin-help-close { color:var(--mint); background:var(--surface); min-width:86px; }
+/* USB controller health is distinct from the artwork event-stream connection. */
+body[data-controller-status="true"] header #connection{display:none}
+.controller-status{display:inline-flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;color:#f0ce8d;font-size:clamp(13px,1.15vw,18px);pointer-events:none}
+.controller-status::before{content:'';width:11px;height:11px;flex:0 0 11px;box-sizing:border-box;border:2px solid #856c42;border-top-color:#f0ce8d;border-radius:50%;animation:controller-status-spin 1s linear infinite}
+.controller-status[data-state="connected"]{color:var(--muted)}
+.controller-status[data-state="connected"]::before{width:9px;height:9px;flex-basis:9px;margin:0 2px 0 1px;background:#78e0b0;border:0;animation:none}
+#access-controller-status{margin-left:auto;flex:0 0 auto}
+#access-pin-controller-status{position:fixed;top:var(--gutter);right:calc(var(--gutter) + var(--touch) + 14px);min-height:var(--touch);}
+.controller-status[hidden]{display:none!important}
+@keyframes controller-status-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.controller-status::before{animation:none}}
+@media(max-width:900px){
+  .controller-status{font-size:12px;gap:6px}
+  #access-overlay .unlock{width:min(41vw,336px)}
+  #access-pin-controller-status{font-size:11px}
+}
+@media(max-width:710px){
+  .controller-status{font-size:11px;gap:4px}
+  #access-overlay[data-mode=pin]{padding-top:64px}
+  #access-overlay .unlock{width:min(94vw,340px)}
+}
+#touch-display-shield{position:fixed;inset:0;z-index:2147483647;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;touch-action:none;cursor:none!important;pointer-events:auto}
+#touch-display-shield[data-waking="true"]{background:transparent}
+#touch-display-shield::backdrop{background:transparent;pointer-events:none}
+html[data-touch-display-asleep="true"] dialog{visibility:hidden!important}

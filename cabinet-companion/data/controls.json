@@ -1,0 +1,149 @@
+{
+  "_readme": "Per-rom control maps, HANDOFF §6 schema. Keys are rom basenames, lowercase, extension stripped ('sf2ce', not 'SF2CE.ZIP'). c = physical cap colour on the cabinet (red|yel|blu|grn|wht) — edit these to match the actual caps; k = physical button number; l = in-game function. ways is 2, 4 or 8. _defaults supplies the generic layout per system family when a rom has no entry; the panel never renders blank.",
+
+  "_defaults": {
+    "arcade": {
+      "ways": 8,
+      "use": "move",
+      "buttons": [
+        {"c": "wht", "k": "1", "l": "Button 1"},
+        {"c": "wht", "k": "2", "l": "Button 2"},
+        {"c": "wht", "k": "3", "l": "Button 3"},
+        {"c": "wht", "k": "4", "l": "Button 4"},
+        {"c": "wht", "k": "5", "l": "Button 5"},
+        {"c": "wht", "k": "6", "l": "Button 6"}
+      ]
+    },
+    "console": {
+      "ways": 8,
+      "use": "d-pad / move",
+      "buttons": [
+        {"c": "yel", "k": "1", "l": "B · South"},
+        {"c": "red", "k": "2", "l": "A · East"},
+        {"c": "grn", "k": "3", "l": "Y · West"},
+        {"c": "blu", "k": "4", "l": "X · North"},
+        {"c": "wht", "k": "5", "l": "L shoulder"},
+        {"c": "wht", "k": "6", "l": "R shoulder"}
+      ]
+    },
+    "ports": {
+      "ways": 8,
+      "use": "move — controls vary by game",
+      "buttons": [
+        {"c": "wht", "k": "1", "l": "Button 1"},
+        {"c": "wht", "k": "2", "l": "Button 2"},
+        {"c": "wht", "k": "3", "l": "Button 3"},
+        {"c": "wht", "k": "4", "l": "Button 4"},
+        {"c": "wht", "k": "5", "l": "Button 5"},
+        {"c": "wht", "k": "6", "l": "Button 6"}
+      ]
+    }
+  },
+
+  "pacman":   {"ways": 4, "use": "move", "buttons": []},
+  "mspacman": {"ways": 4, "use": "move", "buttons": []},
+  "mspacatk": {"ways": 4, "use": "move", "buttons": []},
+  "pong":     {"ways": 2, "use": "paddle — up / down", "buttons": []},
+
+  "twcup98": {
+    "ways": 8, "use": "run",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Shoot"},
+      {"c": "yel", "k": "2", "l": "Pass"}
+    ]
+  },
+  "simpsons": {
+    "ways": 8, "use": "move",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Attack"},
+      {"c": "yel", "k": "2", "l": "Jump"}
+    ]
+  },
+  "tmnt": {
+    "ways": 8, "use": "move",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Attack"},
+      {"c": "yel", "k": "2", "l": "Jump"}
+    ]
+  },
+  "pstone2": {
+    "ways": 8, "use": "move",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Attack"},
+      {"c": "yel", "k": "2", "l": "Jump"},
+      {"c": "grn", "k": "3", "l": "Action / pick up"}
+    ]
+  },
+
+  "sf2ce": {
+    "ways": 8, "use": "move / jump / crouch",
+    "buttons": [
+      {"c": "wht", "k": "1", "l": "Light punch"},
+      {"c": "yel", "k": "2", "l": "Med punch"},
+      {"c": "blu", "k": "3", "l": "Hard punch"},
+      {"c": "grn", "k": "4", "l": "Light kick"},
+      {"c": "red", "k": "5", "l": "Med kick"},
+      {"c": "wht", "k": "6", "l": "Hard kick"}
+    ]
+  },
+  "mslugx": {
+    "ways": 8, "use": "move / aim",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Shoot"},
+      {"c": "yel", "k": "2", "l": "Jump"},
+      {"c": "grn", "k": "3", "l": "Grenade"}
+    ]
+  },
+  "mk2": {
+    "ways": 8, "use": "move / jump / duck",
+    "buttons": [
+      {"c": "yel", "k": "1", "l": "High punch"},
+      {"c": "blu", "k": "2", "l": "Block"},
+      {"c": "grn", "k": "3", "l": "High kick"},
+      {"c": "red", "k": "4", "l": "Low punch"},
+      {"c": "wht", "k": "5", "l": "Low kick"}
+    ]
+  },
+  "1943": {
+    "ways": 8, "use": "fly",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Shoot"},
+      {"c": "blu", "k": "2", "l": "Loop"}
+    ]
+  },
+  "1942": {
+    "ways": 8, "use": "fly",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Shoot"},
+      {"c": "blu", "k": "2", "l": "Loop"}
+    ]
+  },
+  "galaga": {
+    "ways": 2, "use": "move left / right",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Fire"}
+    ]
+  },
+  "dkong": {
+    "ways": 4, "use": "move / climb",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Jump"}
+    ]
+  },
+  "digdug": {
+    "ways": 4, "use": "move / dig",
+    "buttons": [
+      {"c": "red", "k": "1", "l": "Pump"}
+    ]
+  },
+
+  "smw": {
+    "ways": 8, "use": "move",
+    "buttons": [
+      {"c": "yel", "k": "1", "l": "Spin"},
+      {"c": "blu", "k": "2", "l": "Jump"},
+      {"c": "grn", "k": "3", "l": "Run / fire"},
+      {"c": "red", "k": "4", "l": "Cape"}
+    ]
+  }
+}

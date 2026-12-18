@@ -1,0 +1,36 @@
+/* Tablet-only sizing; the Pi's existing 800x480 page is unchanged. */
+@media (min-width: 900px) and (min-height: 600px) {
+  body { grid-template-rows: 64px minmax(0, 1fr) 72px; }
+  header { gap: 16px; }
+  header .brand { font-size: 14px; }
+  #connection, .controller-status { font-size: 14px; }
+  #access-badge, #access-lock { min-height: 48px; font-size: 16px; }
+  button { min-height: 48px; }
+  .toolbar { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 144px; padding: 8px 20px; }
+  nav button, .quick-control { height: 52px; }
+  .quick-control strong { font-size: 16px; }
+  #access-pin-help { width: 48px; height: 48px; }
+}
+
+#tablet-reader, #tablet-pin-reader {
+  display: inline-flex; align-items: center; gap: 8px;
+  color: #a3f1db; font-size: 14px; font-weight: 650; white-space: nowrap;
+}
+#tablet-reader::before, #tablet-pin-reader::before {
+  content: ''; width: 19px; height: 13px; box-sizing: border-box;
+  border: 1.5px solid currentColor; border-radius: 3px;
+  background: linear-gradient(currentColor,currentColor) 0 25% / 100% 2px no-repeat;
+  transform: rotate(-9deg);
+}
+#tablet-reader[data-state="checking"], #tablet-pin-reader[data-state="checking"] { color: #c8d7e5; }
+#tablet-reader[data-state="offline"], #tablet-pin-reader[data-state="offline"],
+#tablet-reader[data-state="declined"], #tablet-pin-reader[data-state="declined"] { color: #ffca86; }
+#tablet-reader[data-state="read"], #tablet-pin-reader[data-state="read"] { color: #fff; }
+#tablet-pin-reader { position: fixed; left: 24px; bottom: 22px; }
+@media (max-width: 940px) {
+  body[data-controller-status="true"] header .brand { display: none; }
+  #tablet-reader { font-size: 12px; }
+}
+@media (max-width: 710px) {
+  #access-controller-status, #tablet-pin-reader { display: none; }
+}

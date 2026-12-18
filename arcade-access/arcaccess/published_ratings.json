@@ -1,0 +1,86 @@
+[
+  {
+    "system": "steam",
+    "name": "Crash Bandicoot N. Sane Trilogy",
+    "age_min": 10,
+    "age_label": "ESRB E10+",
+    "age_source": "https://www.esrb.org/ratings/35516/crash-bandicoot-tm-n-sane-trilogy/",
+    "source_title": "Crash Bandicoot (TM) N. Sane Trilogy",
+    "source_platform": "Windows PC",
+    "verified_on": "2026-12-05"
+  },
+  {
+    "system": "steam",
+    "name": "Super Meat Boy",
+    "age_min": 13,
+    "age_label": "ESRB T",
+    "age_source": "https://www.esrb.org/ratings/29961/super-meat-boy/",
+    "source_title": "Super Meat Boy",
+    "source_platform": "Windows PC",
+    "verified_on": "2026-12-05"
+  },
+  {
+    "system": "steam",
+    "name": "Peggle Deluxe",
+    "age_min": 0,
+    "age_label": "ESRB E",
+    "age_source": "https://www.esrb.org/ratings/22875/peggle/",
+    "source_title": "Peggle",
+    "source_platform": "Windows PC",
+    "identity_source": "https://store.steampowered.com/app/3480/Peggle_Deluxe/",
+    "source_note": "Steam's Peggle Deluxe listing links to EA's Peggle PC/Mac product page as its official website: https://www.ea.com/games/peggle/peggle . This record applies only to that original PC game, not Peggle Nights, Extreme or 2.",
+    "verified_on": "2026-12-05"
+  },
+  {
+    "system": "switch",
+    "name": "Crash Bandicoot N. Sane Trilogy",
+    "age_min": 10,
+    "age_label": "ESRB E10+",
+    "age_source": "https://www.esrb.org/ratings/35456/crash-bandicoot-tm-n-sane-trilogy/",
+    "source_title": "Crash Bandicoot (TM) N. Sane Trilogy",
+    "source_platform": "Nintendo Switch",
+    "verified_on": "2026-12-05"
+  },
+  {
+    "system": "switch",
+    "name": "Mario Kart 8 Deluxe",
+    "age_min": 0,
+    "age_label": "ESRB E",
+    "age_source": "https://www.esrb.org/ratings/34765/mario-kart-8-deluxe/",
+    "source_title": "Mario Kart 8 Deluxe",
+    "source_platform": "Nintendo Switch",
+    "verified_on": "2026-12-05"
+  },
+  {
+    "system": "snes",
+    "name": "Super Mario World",
+    "age_min": 3,
+    "age_label": "PEGI 3",
+    "age_source": "https://www.nintendo.com/en-gb/Games/Super-Nintendo/Super-Mario-World-752133.html",
+    "source_title": "Super Mario World",
+    "source_platform": "Super Nintendo",
+    "source_note": "Nintendo explicitly lists PEGI 3 in the Super Nintendo section, separately from its Virtual Console releases. This is the publisher's current classification, not a claim that the original 1991 package carried a PEGI label.",
+    "verified_on": "2026-12-05"
+  },
+  {
+    "system": "megadrive",
+    "name": "NHL 98",
+    "age_min": 0,
+    "age_label": "ESRB E",
+    "age_source": "https://www.esrb.org/ratings/2831/nhl-98/",
+    "source_title": "NHL '98",
+    "source_platform": "Sega Genesis",
+    "source_note": "Uses ESRB's current Everyone label for this Genesis/SNES record; original packaging may use the historical Kids to Adults label.",
+    "verified_on": "2026-12-05"
+  },
+  {
+    "system": "dreamcast",
+    "name": "Power Stone 2",
+    "age_min": 13,
+    "age_label": "ESRB T",
+    "age_source": "https://www.esrb.org/ratings/5379/power-stone-2/",
+    "source_title": "Power Stone 2",
+    "source_platform": "Dreamcast",
+    "verified_on": "2026-12-05"
+  }
+]

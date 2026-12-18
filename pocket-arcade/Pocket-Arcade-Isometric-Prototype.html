@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b0e18">
+  <title>Pocket Arcade · After Hours</title>
+  <link rel="stylesheet" href="isometric-prototype.css">
+</head>
+<body>
+  <main id="arcade" aria-label="Walkable game library prototype">
+    <canvas id="world" tabindex="0" aria-label="Isometric arcade. Move the joystick to explore. Press the main button at a cabinet, doorway or home console."></canvas>
+    <section id="tour" hidden aria-label="Idle arcade tour">
+      <div class="tour-brand"><i aria-hidden="true"></i>POCKET ARCADE</div>
+      <div class="tour-caption"><span id="tour-category"></span><strong id="tour-place"></strong></div>
+      <canvas id="tour-screen" width="256" height="192" hidden aria-label="Gameplay preview"></canvas>
+      <div class="tour-wake"><span class="live-dot"></span>Move a joystick or press any button to start</div>
+    </section>
+    <div id="player2-indicator" class="player2-indicator" role="img" aria-label="Player two is off-screen" hidden><svg id="player2-direction" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5 26 16 7 27 11 16Z"/></svg><strong>P2</strong></div>
+    <nav class="system-bar" aria-label="Visit an arcade room"><div id="system-tabs"></div><div class="library-total"><strong id="total-games">84</strong> CABINETS <span>/</span> <strong id="total-rooms">5</strong> ROOMS</div></nav>
+    <aside class="map-panel" aria-label="Arcade floor map"><div class="map-heading"><span>FLOOR MAP</span><span class="live-dot"></span></div><canvas id="minimap" width="300" height="176" aria-label="Map of connected rooms and your position"></canvas><div id="map-label">ARCADE · ROOM 01</div></aside>
+    <div class="room-caption" aria-hidden="true"><span id="room-kicker">ALL GENRES · ALL SYSTEMS</span><h1 id="room-name">The concourse</h1><div id="room-subtitle">Visit the prize counter on the left to arrange the floor.</div></div>
+    <section id="proximity" class="proximity-card" hidden aria-label="Nearby game" aria-live="polite">
+      <canvas id="near-screen" width="256" height="192" hidden aria-label="Gameplay preview"></canvas>
+      <canvas id="near-machine" width="320" height="512" hidden aria-hidden="true"></canvas><img id="near-art" alt=""><div class="near-copy"><canvas id="near-marquee" width="384" height="96" hidden aria-hidden="true"></canvas><h2 id="near-title"></h2><span id="near-system"></span><div id="near-access" hidden></div><button id="inspect-button" aria-label="View nearby game"><span class="action-button">SELECT</span><span>View game</span></button></div><div class="card-pointer" aria-hidden="true"></div>
+    </section>
+    <div class="bottom-left"><div id="player-access" role="status" hidden></div><button id="lab-toggle" class="lab-toggle" aria-expanded="false" aria-controls="library-lab">Admin</button><div class="location-line"><span class="live-dot"></span><span id="camera-state">CAMERA FOLLOWING</span></div></div>
+    <section id="library-lab" class="library-lab" hidden role="dialog" aria-modal="true" aria-labelledby="admin-title">
+      <div class="lab-heading"><h2 id="admin-title">Arcade settings</h2><button id="lab-close" class="close-button" aria-label="Close admin">×</button></div>
+      <div class="admin-tabs" aria-label="Admin sections"><button id="admin-display-tab" data-admin-tab="display" aria-pressed="true">Display</button><button id="admin-library-tab" data-admin-tab="library" aria-pressed="false">Library</button></div>
+      <div id="admin-display">
+        <p class="admin-intro">Select an option to change it. Long titles scroll at full size.</p>
+        <div id="display-settings" class="display-settings"></div>
+        <p id="settings-status" class="lab-note" role="status">Changes apply immediately and save on this screen.</p>
+        <button id="restore-display" class="text-button subdued">Restore display defaults</button>
+      </div>
+      <div id="admin-library" hidden>
+      <p>Choose a genre and system for new games. Your current layout expands to fit them.</p>
+      <label for="growth-genre">GAME GENRE</label><select id="growth-genre"></select>
+      <label for="growth-system">GAME SYSTEM</label><select id="growth-system"></select>
+      <button id="add-games" class="solid-button">+ 12 sample games <span>→</span></button>
+      <button id="add-system" class="outline-button">+ A system in this genre</button>
+      <div class="lab-divider"></div><button id="stress-button" class="text-button">Explore a 1,000-game library <span>↗</span></button>
+      <button id="reset-button" class="text-button subdued">Reset the arcade floor</button>
+      <p class="lab-note">Sample copies demonstrate layout growth.<br>Your actual library is unchanged.</p>
+      </div>
+      <button id="admin-back" class="back-button">Back to arcade</button>
+    </section>
+    <div class="view-controls" aria-label="Camera controls"><div class="zoom-controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level">100%</output><button id="zoom-in" aria-label="Zoom in">+</button></div><button id="overview-button" aria-label="Show all rooms">▧<span>Floor plan</span></button><button id="recenter-button" aria-label="Recenter on your character">◎<span>Find me</span></button></div>
+    <div id="loading" class="loading-label">Opening the arcade<span>…</span></div>
+    <div id="toast" role="status" hidden></div>
+    <div id="ticket-hint" hidden><button id="ticket-open" aria-label="Talk to the attendant"><span class="action-button">SELECT</span><span>Talk</span></button></div>
+    <button id="place-hint" hidden><img id="place-hardware" alt="" hidden><span class="action-button">SELECT</span><span id="place-action"></span></button>
+  </main>
+  <dialog id="bus-dialog" aria-labelledby="bus-title">
+    <header>
+      <svg viewBox="0 0 48 48" width="50" height="50" aria-hidden="true">
+        <rect x="6" y="4" width="36" height="35" rx="8" fill="currentColor"/>
+        <path d="M14 38v4m20-4v4" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+        <path d="M11 15h26v12H11zM17 9h14v3H17z" fill="#102031"/>
+        <circle cx="14" cy="33" r="2.5" fill="#102031"/><circle cx="34" cy="33" r="2.5" fill="#102031"/>
+      </svg>
+      <div><div class="bus-network">Village Transit</div><h2 id="bus-title">Where to?</h2></div>
+    </header>
+    <p>Boarding at <strong id="bus-origin"></strong></p>
+    <div id="bus-routes"></div>
+    <button id="bus-stay">Stay here</button>
+  </dialog>
+  <dialog id="house-dialog" aria-labelledby="house-title">
+    <header><h2 id="house-title">Console guide</h2><button id="house-close">Back to house</button></header>
+    <p>On 1F, take the left stairs to 2F or the right stairs to B1. Follow the arrows to return.</p>
+    <div id="house-list"></div>
+    <footer>Numbers show games per TV. Press SELECT in front of a TV to browse.</footer>
+  </dialog>
+  <dialog id="activity-dialog" aria-labelledby="activity-title" aria-describedby="activity-guide">
+    <div class="activity-heading"><span id="activity-place"></span><span id="activity-count"></span></div>
+    <h2 id="activity-title"></h2>
+    <p id="activity-guide"></p>
+    <canvas width="760" height="346" id="activity-stage" aria-label="Activity play area"></canvas>
+    <div class="activity-controls">
+      <button data-command="left" aria-label="Left">←</button><button data-command="up" aria-label="Up">↑</button>
+      <button data-command="down" aria-label="Down">↓</button><button data-command="right" aria-label="Right">→</button>
+      <button id="activity-select" data-command="select">Select</button><button data-command="back">Back</button>
+    </div>
+  </dialog>
+  <dialog id="console-dialog" aria-labelledby="console-title">
+    <header><div><span class="eyebrow">MY HOUSE / GAME LIBRARY</span><h2 id="console-title"></h2></div><span id="console-count"></span></header>
+    <div class="console-browser">
+      <div id="console-games"></div>
+      <div class="console-cover"><img id="console-art" alt=""><span id="console-selection"></span></div>
+    </div>
+    <footer>
+      <div id="console-pages">
+        <button id="console-prev" aria-label="Previous page">◀</button>
+        <span id="console-page" aria-live="polite"></span>
+        <button id="console-next" aria-label="Next page">▶</button>
+      </div>
+      <button id="console-back" class="back-button">Back to room</button>
+    </footer>
+  </dialog>
+  <dialog id="ticket-dialog" aria-labelledby="ticket-title">
+    <span class="eyebrow">PRIZES & TICKETS / FLOOR GUIDE</span><h2 id="ticket-title">Pick your route.</h2>
+    <p>Choose how the arcade is arranged. Your games stay in the library.</p>
+    <div class="ticket-options" aria-label="Arcade layout">
+      <button data-layout="themed" aria-pressed="true"><span class="ticket-symbol">≋</span><strong>Three floors</strong><small>Explore the themed rooms by stairway.</small><span class="ticket-check">✓</span></button>
+      <button data-layout="genre" aria-pressed="false"><span class="ticket-symbol">▦</span><strong>By genre</strong><small>Action, adventure, classics, and more.</small><span class="ticket-check">✓</span></button>
+      <button data-layout="system" aria-pressed="false"><span class="ticket-symbol">▣</span><strong>By system</strong><small>Arcade, SNES, Steam, and beyond.</small><span class="ticket-check">✓</span></button>
+      <button data-layout="all" aria-pressed="false"><span class="ticket-symbol">∞</span><strong>All together</strong><small>Every game on one big arcade floor.</small><span class="ticket-check">✓</span></button>
+      <button data-layout="decade" aria-pressed="false"><span class="ticket-symbol">◷</span><strong>Time machine</strong><small>Explore rooms by release decade.</small><span class="ticket-check">✓</span></button>
+      <button data-layout="players" aria-pressed="false"><span class="ticket-symbol">♧</span><strong>Solo & multiplayer</strong><small>Go on your own, or bring a friend.</small><span class="ticket-check">✓</span></button>
+      <button id="ticket-surprise"><span class="ticket-symbol">⚄</span><strong>Surprise me</strong><small>Take me to a random game.</small><span class="ticket-arrow">↗</span></button>
+    </div>
+    <div class="ticket-footer"><span id="ticket-status" aria-live="polite"></span><button id="ticket-admin" class="back-button">Admin</button><button id="ticket-close" class="back-button">Back to arcade</button></div>
+  </dialog>
+  <dialog id="game-dialog" aria-labelledby="detail-title">
+    <button id="detail-close" class="modal-close" aria-label="Close game preview">×</button>
+    <div class="detail-art-wrap"><img id="detail-art" alt=""><div id="detail-art-empty" hidden>Artwork unavailable</div><div class="detail-art-shade"></div><span class="detail-art-caption">YOUR NEXT HIGH SCORE.</span></div>
+    <div class="detail-copy"><span id="detail-system" class="eyebrow"></span><h2 id="detail-title"></h2><div id="detail-meta"></div><p id="detail-description"></p><button id="preview-play" class="solid-button">Preview selection <span>▶</span></button><p id="preview-note" class="preview-note">Concept demo · no game will be launched.</p><div class="detail-footer"><button id="detail-back" class="back-button">Back to arcade</button></div></div>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title"><button id="help-close" class="modal-close" aria-label="Close controls">×</button><span class="eyebrow">WELCOME TO YOUR ARCADE</span><h2 id="help-title">Find your next favorite.</h2><p>Visit the staffed prize counter on the left to arrange rooms by genre, system, release decade, or player count—or put every game on one floor. Rooms expand with your library. Walk near a room to reveal it; farther away, its translucent roof previews the machines inside.</p><dl><dt>Explore together</dt><dd>The first joystick moves P1 and leads the camera. P2 follows automatically. Move the second joystick to take control; following resumes after two idle seconds. The purple arrow points toward P2 off-screen.</dd><dt>Inspect a cabinet</dt><dd>Approach its controls and press the main button.</dd><dt>Arrange the floor</dt><dd>Walk up to the prize counter and press the main button to talk. Move the joystick to choose a layout, then press the main button to select it.</dd><dt>Return to play</dt><dd>Choose “Back to arcade” with the joystick, then press the main button.</dd></dl><button id="help-done" class="solid-button">Let's play <span>→</span></button></dialog>
+  <script src="isometric-catalog.js"></script>
+  <script src="isometric-assets/sprite-manifest.js"></script>
+  <script src="isometric-assets/decor-manifest.js"></script>
+  <script src="isometric-assets/town/manifest.js"></script>
+  <script src="isometric-harbor.js"></script>
+  <script src="isometric-day.js"></script>
+  <script src="isometric-seasons.js"></script>
+  <script src="isometric-village.js"></script>
+  <script src="isometric-signals.js"></script>
+  <script src="isometric-traffic.js"></script>
+  <script src="isometric-town.js"></script>
+  <script src="isometric-assets/house/manifest.js"></script>
+  <script src="isometric-house.js"></script>
+  <script src="isometric-assets/levels/manifest.js"></script>
+  <script src="isometric-levels.js"></script>
+  <script src="isometric-world.js"></script>
+  <script src="isometric-players.js"></script>
+  <script src="isometric-follow.js"></script>
+  <script src="isometric-bus.js"></script>
+  <script src="isometric-previews.js"></script>
+  <script src="isometric-attract.js"></script>
+  <script src="isometric-cabinet-geometry.js"></script>
+  <script src="isometric-assets/machines/manifest.js"></script>
+  <script src="isometric-machines.js"></script>
+  <script src="isometric-interiors.js"></script>
+  <script src="isometric-architecture.js"></script>
+  <script src="isometric-activities.js"></script>
+  <script src="isometric-neighborhood.js"></script>
+  <script src="isometric-console.js"></script>
+  <script src="isometric-cabinet-labels.js"></script>
+  <script src="isometric-settings.js"></script>
+  <script src="isometric-live.js"></script>
+  <script src="isometric-prototype.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+#!/bin/sh
+ROOT=/userdata/system/arcade-tablet-relay
+DAEMON=$ROOT/current/relay.py
+PIDFILE=$ROOT/relay.pid
+running() {
+    [ -f "$PIDFILE" ] || return 1
+    PID=$(cat "$PIDFILE")
+    case "$PID" in ''|*[!0-9]*) return 1 ;; esac
+    [ -r "/proc/$PID/cmdline" ] && tr '\0' ' ' < "/proc/$PID/cmdline" | grep -Fq "$DAEMON"
+}
+case "$1" in
+    start)
+        if running; then exit 0; fi
+        python3 -u "$DAEMON" --config "$ROOT/config.json" >>/userdata/system/logs/companion-tablet.log 2>&1 &
+        echo $! > "$PIDFILE"
+        ;;
+    stop)
+        if running; then kill "$PID"; fi
+        rm -f "$PIDFILE"
+        ;;
+    restart) "$0" stop; sleep 1; "$0" start ;;
+esac

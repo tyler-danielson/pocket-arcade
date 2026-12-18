@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Arcade Companion</title>
+  <link rel="stylesheet" href="../fonts/fonts.css">
+  <link rel="stylesheet" href="pi.css">
+  <link rel="stylesheet" href="/panel.css">
+  <link rel="stylesheet" href="pi-library.css">
+  <link rel="stylesheet" href="pi-game-info.css">
+</head>
+<body>
+  <svg id="touch-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="tp-photo" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Z"/></symbol>
+    <symbol id="tp-floors" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="tp-city" viewBox="0 0 24 24"><path d="M2 21h20M4 21V8h6v13M10 21V3h7v18M17 12h4v9M7 12v1m0 3v1m6-10h1m-1 4h1m-1 4h1"/></symbol>
+    <symbol id="tp-info" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M11 11h1v5m-1 0h3M12 8v-.2"/></symbol>
+    <symbol id="tp-previous" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="tp-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="tp-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></symbol>
+    <symbol id="tp-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+    <symbol id="tp-done" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="tp-games" viewBox="0 0 24 24"><path d="M7 6h10c2 0 3.2 1.5 3.7 4l1.1 6.2a2.5 2.5 0 0 1-4.3 2.2L15 16H9l-2.5 2.4a2.5 2.5 0 0 1-4.3-2.2L3.3 10C3.8 7.5 5 6 7 6Z"/><path d="M6 11h4M8 9v4m7-1h.2m2.4-2h.2"/></symbol>
+    <symbol id="tp-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 5a3.5 3.5 0 0 1 0 6.5m2 3a5 5 0 0 1 3.5 5"/></symbol>
+    <symbol id="tp-cab" viewBox="0 0 68 64" shape-rendering="crispEdges">
+            <path fill="#101722" d="M8 56h52v3H8z"/>
+            <path fill="#2f4262" d="M17 5h34v16h-4v11h5v6h-2v19H18V38h-2v-6h5V21h-4z"/>
+            <path fill="#0e1929" d="M19 7h30v12h-2v13H21V19h-2zM19 38h30v17H19z"/>
+            <path fill="currentColor" d="M17 5h34v2H17zM17 7h2v13h-2zm32 0h2v13h-2zM19 20h2v9h-2zm28 0h2v9h-2zM16 30h3v4h-3zm33 0h3v4h-3zM16 34h36v2H16zm2 4h2v19h-2zm30 0h2v19h-2z"/>
+            <path fill="#376967" d="M20 38h28v2H20zm1 16h26v2H21z"/>
+            <path fill="#9184de" d="M21 9h26v5H21zM20 16h28v2H20zM20 51h28v2H20z"/>
+            <path fill="#e8d4ff" d="M26 9h4l-3 5h-4zm7 0h2l-3 5h-2zm9 0h3l-3 5h-3z"/>
+            <path fill="#365574" d="M23 19h22v12H23z"/>
+            <path fill="#142238" d="M24 20h20v10H24z"/>
+            <path fill="#89f5d3" d="M30 21h1v2h-1zm7 0h1v2h-1zm-6 2h6v1h2v1h1v3h-2v-1h-8v1h-2v-3h1v-1h2zm0 5h2v1h-2zm4 0h2v1h-2z"/>
+            <path fill="#101a28" d="M31 25h2v1h-2zm4 0h2v1h-2z"/>
+            <path fill="#8c9ec4" d="M19 32h30v2H19zM23 31h2v3h-2zm12 0h2v3h-2zM29 42h10v7H29z"/>
+            <path fill="#ffab85" d="M22 29h4v3h-4zm12 0h4v3h-4zm-7 3h3v1h-3zm13 0h3v1h-3z"/>
+            <path fill="#152331" d="M30 43h8v5h-8z"/><path fill="#f7b994" d="M31 44h2v2h-2zm4 0h2v2h-2z"/>
+            <path fill="#89e9c9" d="M7 19h2v6H7zm-2 2h6v2H5zm52 17h2v6h-2zm-2 2h6v2h-6z"/>
+            <path fill="#ae9eee" d="M58 10h2v2h-2zM10 43h2v2h-2zM63 25h2v2h-2z"/>
+    </symbol>
+    <symbol id="tp-tv" viewBox="0 0 68 64" shape-rendering="crispEdges">
+      <path fill="#101722" d="M7 54h54v4H7z"/><path fill="#7182af" d="M11 13h46v33H11z"/>
+      <path fill="currentColor" d="M11 13h46v2H11zm0 2h2v29h-2zm0 29h46v2H11z"/>
+      <path fill="#162338" d="M14 16h40v27H14z"/><path fill="#375478" d="M16 18h34v23H16z"/>
+      <path fill="#132133" d="M17 19h32v21H17z"/><path fill="#af95fa" d="M17 35h5v-4h3v-3h3v4h4v4h4v-4h4v-4h3v-4h3v5h3v11H17z"/>
+      <path fill="#79e5d5" d="M17 37h8v-3h4v3h6v-2h5v-3h4v-3h5v11H17z"/>
+      <path fill="#ffc687" d="M21 22h5v5h-5zm30-3h2v2h-2zm0 4h2v2h-2z"/>
+      <path fill="#5c6292" d="M17 46h34v4H17zM12 50h44v6H12z"/>
+      <path fill="#afbbda" d="M13 50h42v2H13z"/><path fill="#192338" d="M16 53h18v2H16z"/>
+      <path fill="currentColor" d="M43 53h2v2h-2zm5 0h2v2h-2zM4 25h2v6H4zM2 27h6v2H2zm57 10h6v2h-6zm2-2h2v6h-2z"/>
+    </symbol>
+    <symbol id="tp-stairs" viewBox="0 0 68 64" shape-rendering="crispEdges">
+      <path fill="#273654" d="M9 55v-9h10v-8h10v-8h10v-8h10v-8h10v41z"/>
+      <path fill="currentColor" d="M9 46h10v-8h10v-8h10v-8h10v-8h10v3h-7v8H42v8H32v8H22v8H9zM16 26V15h-4l6-7 6 7h-4v11z"/>
+      <path fill="#9786da" d="M9 53h50v2H9zM52 32v10h-4l6 7 6-7h-4V32z"/>
+    </symbol>
+  </svg>
+  <header id="panel-header">
+    <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32"><path fill="currentColor" fill-rule="evenodd" d="M18 0 36 18 18 36 0 18ZM18 5 5 18l13 13 13-13Z"/><circle fill="currentColor" cx="18" cy="14" r="3.5"/><path fill="currentColor" d="M16.5 16h3v5h-3zM11 20h14l-3 3h-8z"/></svg>
+        <span>Arcade <b>Companion</b></span>
+    </div>
+    <button type="button" id="all-games-button" aria-controls="library" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+      All Games
+    </button>
+    <div id="connection" role="status">Connecting…</div>
+  </header>
+  <main>
+    <section class="view" id="floor" aria-label="Floor map" hidden>
+      <div id="floor-guide">
+        <div id="floor-tabs">
+          <div role="group" aria-label="Building">
+            <button data-building="arcade">Arcade</button><button data-building="home">Console house</button>
+          </div>
+          <div role="group" aria-label="Floor">
+            <button data-floor="B1" aria-label="Basement">B1</button>
+            <button data-floor="1F" aria-label="First floor">1F</button>
+            <button data-floor="2F" aria-label="Second floor">2F</button>
+          </div>
+        </div>
+        <div id="floor-chart">
+          <canvas id="plan-canvas" aria-hidden="true"></canvas>
+          <div id="floor-rooms" role="group" aria-label="Choose a room"></div>
+          <span class="town-player" id="floor-p2" hidden>2</span>
+          <span class="town-player" id="floor-p1" hidden>1</span>
+        </div>
+        <div id="floor-legend">
+          <span><i>1</i> P1</span><span><i>2</i> P2</span>
+          <span>Tap a room</span>
+          <button id="floor-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 0v5m0 14v5M0 12h5m14 0h5"/></svg>Find me</button>
+        </div>
+      </div>
+      <aside id="floor-detail">
+        <div class="town-heading">
+          <div id="floor-index"></div>
+          <div><button id="floor-prev" aria-label="Previous room"><svg class="ui-icon" aria-hidden="true"><use href="#tp-previous"/></svg></button><button id="floor-next" aria-label="Next room"><svg class="ui-icon" aria-hidden="true"><use href="#tp-next"/></svg></button></div>
+        </div>
+        <div class="town-copy">
+          <svg class="venue-art" aria-hidden="true"><use id="room-icon" href="#tp-cab"/></svg>
+          <h2 id="floor-title"></h2><div id="floor-level"></div>
+          <strong id="floor-count"></strong>
+          <p id="floor-about"></p>
+        </div>
+        <div class="town-options">
+          <div class="journey"><svg class="ui-icon" aria-hidden="true"><use href="#tp-pin"/></svg><p id="floor-status" role="status"></p></div>
+          <button id="floor-walk"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m5 12 2-4 5-1 4 5 4 1m-8-6-2 7 5 3 1 5m-6-8-2 4-4 3"/></svg><span>Walk to</span></button>
+          <button id="floor-jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 21 3l-8 18-2-7Z"/></svg>Jump to</button>
+        </div>
+      </aside>
+    </section>
+    <section class="view" id="town" aria-label="Town map" hidden>
+      <div id="town-chart">
+        <canvas id="town-canvas" aria-hidden="true"></canvas>
+        <div id="town-pins" role="group" aria-label="Choose a location"></div>
+        <span class="town-player" id="town-p2" hidden>2</span>
+        <span class="town-player" id="town-p1" hidden>1</span>
+      </div>
+      <aside id="town-detail">
+        <div class="town-heading">
+          <span>Town map</span>
+          <div><button id="town-prev" aria-label="Previous place"><svg class="ui-icon" aria-hidden="true"><use href="#tp-previous"/></svg></button><button id="town-next" aria-label="Next place"><svg class="ui-icon" aria-hidden="true"><use href="#tp-next"/></svg></button></div>
+        </div>
+        <div class="town-copy">
+          <h2 id="town-title"></h2><div id="town-district"></div>
+          <p id="town-about"></p>
+        </div>
+        <div class="town-options">
+          <div class="journey"><svg class="ui-icon" aria-hidden="true"><use href="#tp-pin"/></svg><p id="town-status" role="status"></p></div>
+          <button id="town-walk"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m5 12 2-4 5-1 4 5 4 1m-8-6-2 7 5 3 1 5m-6-8-2 4-4 3"/></svg><span>Walk to</span></button>
+          <button id="town-jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 21 3l-8 18-2-7Z"/></svg>Jump to</button>
+        </div>
+      </aside>
+    </section>
+    <section id="library" class="view" aria-label="All Games" hidden>
+      <div class="library-bar">
+        <button id="library-back" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back
+        </button>
+        <h2 id="library-heading" tabindex="-1">Choose a console</h2>
+        <span id="library-count"></span>
+        <div id="library-lists" hidden>
+          <button id="library-favorites" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z"/></svg>Favorites</button>
+          <button id="library-recent" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/></svg>Recently played</button>
+        </div>
+        <button id="library-star" type="button" hidden aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z"/></svg><span>Favorite</span></button>
+        <button id="library-show-info" type="button" hidden>Game info</button>
+        <button id="library-done" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#tp-done"/></svg>Done</button>
+      </div>
+      <div id="library-message" role="status" hidden>
+        <span></span><button type="button" id="library-retry" hidden>Try again</button>
+      </div>
+      <div id="library-grid" aria-labelledby="library-heading" hidden></div>
+      <article id="library-detail" aria-labelledby="library-title" hidden>
+        <div id="library-info" class="game-info" hidden></div>
+        <div id="library-art"></div>
+        <div class="library-copy" tabindex="0">
+          <h3 id="library-title"></h3>
+          <dl id="library-facts"></dl>
+          <p id="library-description"></p>
+        </div>
+        <div class="library-action">
+          <button type="button" id="library-launch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z" fill="currentColor"/></svg><span>Launch Immediately</span></button>
+          <button type="button" id="library-walk"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m5 12 2-4 5-1 4 5 4 1m-8-6-2 7 5 3 1 5m-6-8-2 4-4 3"/></svg><span>Walk to Game</span></button>
+          <span role="status" id="library-status"></span>
+        </div>
+      </article>
+    </section>
+    <section id="artwork" class="view" aria-label="Game artwork">
+      <div class="art-box">
+        <div id="fallback"><span id="fallback-system">BATOCERA</span><strong id="fallback-title">Ready to play</strong></div>
+        <img id="art" alt="" hidden>
+        <button type="button" id="art-toggle" aria-label="Show navigation" aria-controls="panel-header panel-toolbar" aria-expanded="false" hidden></button>
+        <div id="arcade-map" hidden><div class="map-heading"><span>ARCADE FLOOR</span><strong id="map-room">Concourse</strong></div><canvas id="floor-map" width="740" height="280" aria-label="Arcade map and your position"></canvas><p>Walk up to a cabinet to see its artwork.</p></div>
+      </div>
+    </section>
+    <section id="information" class="view" aria-label="Game information" hidden>
+      <div id="game-info" class="game-info" hidden></div>
+      <div id="info-details">
+        <div class="info-heading">
+          <div><h2 id="info-title"></h2><div id="info-system"></div></div>
+          <button id="info-return" type="button" hidden>Back</button>
+        </div>
+        <dl id="facts"></dl>
+        <div id="description" tabindex="0"></div>
+      </div>
+    </section>
+    <section id="controls" class="view" aria-label="Game controls" hidden>
+      <div class="controls-heading"><h2 id="controls-title">Game controls</h2></div>
+      <div id="controls-grid" aria-label="Emulator commands"></div>
+      <p id="control-status" role="status" aria-live="polite">Launch a game on the main screen</p>
+    </section>
+    <section id="panel-empty" hidden aria-labelledby="empty-title">
+      <div class="cabinet-row" aria-hidden="true"><svg class="venue-art left" aria-hidden="true"><use href="#tp-cab"/></svg><svg class="venue-art " aria-hidden="true"><use href="#tp-cab"/></svg><svg class="venue-art right" aria-hidden="true"><use href="#tp-cab"/></svg></div>
+      <div>
+        <h2 id="empty-title"></h2>
+        <p id="empty-description"></p>
+        <button type="button" id="empty-browse"><svg class="ui-icon" aria-hidden="true"><use href="#tp-grid"/></svg>Browse games</button>
+      </div>
+    </section>
+    <div id="quick-feedback" role="status" aria-live="polite" hidden></div>
+  </main>
+  <template id="game-info-layout">
+    <div class="gi-game">
+      <div class="gi-media">
+        <div class="gi-backdrop"></div>
+        <img class="gi-image" alt="" hidden>
+      </div>
+      <div class="gi-caption">
+        <div class="gi-system"></div>
+        <img class="gi-logo" alt="" hidden>
+        <h2 class="gi-title"></h2>
+        <p class="gi-subtitle"></p>
+        <p class="gi-facts"></p>
+        <p class="gi-desc"></p>
+        <button class="gi-more" type="button">Details</button>
+      </div>
+    </div>
+    <div class="gi-pad">
+      <div class="gi-heading"><strong>Player 1</strong><span class="gi-preset"></span></div>
+      <div class="gi-diagram">
+        <div class="gi-stick"><div aria-hidden="true"></div><span></span></div>
+        <div class="gi-buttons"></div>
+      </div>
+      <p class="gi-note"></p>
+    </div>
+    <div class="gi-hotkeys">
+      <div>
+        <div class="gi-heading"><strong>Hotkeys</strong></div>
+        <p class="gi-hint" hidden></p>
+      </div>
+      <div class="gi-keys" role="group" aria-label="Game hotkeys" tabindex="0"></div>
+    </div>
+  </template>
+  <footer class="toolbar" id="panel-toolbar">
+    <nav aria-label="Display view">
+      <button type="button" id="art-button" aria-pressed="true"><svg class="ui-icon" aria-hidden="true"><use href="#tp-photo"/></svg><span>Artwork</span></button>
+      <button type="button" id="floor-button" aria-controls="floor" aria-pressed="false" hidden><svg class="ui-icon" aria-hidden="true"><use href="#tp-floors"/></svg><span>Floor map</span></button>
+      <button type="button" id="town-button" aria-controls="town" aria-pressed="false" hidden><svg class="ui-icon" aria-hidden="true"><use href="#tp-city"/></svg><span>Town map</span></button>
+      <button type="button" id="info-button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="#tp-info"/></svg><span>Game info</span></button>
+      <button type="button" id="controls-button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="#tp-games"/></svg><span>Controls</span></button>
+    </nav>
+    <div id="quick-controls" role="group" aria-label="Quick game controls"></div>
+    <div id="menu-control" role="group" aria-label="Return to arcade menu"></div>
+  </footer>
+  <dialog id="attract" aria-labelledby="featured-title">
+    <button type="button" id="featured-open">
+      <span id="featured-media" aria-hidden="true"></span>
+      <span id="featured-copy">
+        <strong id="featured-title"></strong>
+        <span id="featured-system"></span>
+        <span id="featured-action">View game<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
+      </span>
+    </button>
+    <button type="button" id="featured-close"><svg class="ui-icon" aria-hidden="true"><use href="#tp-floors"/></svg>Return to arcade</button>
+  </dialog>
+  <dialog id="control-confirm" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-description"></p>
+    <div class="confirm-actions"><button id="confirm-cancel" type="button">Cancel</button><button id="confirm-go" type="button">Confirm</button></div>
+  </dialog>
+  <script src="/touch-display.js" defer></script>
+  <script type="module" src="pi.js"></script>
+  <script src="/access-panel.js" defer></script>
+</body>
+</html>

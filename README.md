@@ -1,0 +1,61 @@
+# Pocket Arcade
+
+Walk through a little arcade with a friend, find a cabinet and pick a game. Or head out onto Maple Street, ride the bus across Harbor Town and browse consoles by the TVs at home.
+
+![Two players exploring a room of arcade cabinets](docs/arcade.webp)
+
+## Try it in a browser
+
+On GitHub, select **Code → Download ZIP** and extract the archive. Open [Pocket-Arcade-Isometric-Prototype.html](pocket-arcade/Pocket-Arcade-Isometric-Prototype.html) from the extracted folder. Keep the files together. The browser demo includes 84 cabinets, with sample titles repeated to fill the rooms. You can try it without a ROM collection, Blender or a cabinet.
+
+For the **admin panel and companion screen**, run this command from the extracted folder with Python 3.11 or newer.
+
+```sh
+python demo.py
+```
+
+On systems where Python is called `python3`, use `python3 demo.py`. Open any of these pages on the same computer.
+
+| Demo | What to try |
+| --- | --- |
+| [Walkable arcade](http://127.0.0.1:8877/play/) | Head into a themed room, pick a game, then take the exit into town. |
+| [Admin panel](http://127.0.0.1:8877/admin) | Sign in with the temporary password printed in the terminal. Open Profiles and change which games a sample player can see. |
+| [Companion screen](http://127.0.0.1:8877/panel) | Try the touchscreen layout and browse the sample player’s library. |
+
+The admin and companion share a temporary database. Stop the demo with Ctrl+C to discard changes. The walkable demo has its own sample catalog. Real game launches, synchronized maps, videos and cabinet controls require a configured system.
+
+## Take a walk
+
+| Action | Keyboard or mouse |
+| --- | --- |
+| Move player one | Arrow keys or WASD |
+| Move player two | IJKL |
+| Inspect a cabinet, use a bus stop or choose a menu item | Enter or E |
+| Back out or skip a bus ride | Escape |
+| Look around | Drag the scene, then scroll to zoom |
+| Return to the players | Select **Find me** or start walking |
+
+Follow the floor arrows to the stair halls. Both the arcade and console house have three floors. Doors open as you approach. Outside, watch a pedestrian wait on the curb and cross when the walking figure lights up. Cars and buses leave the crosswalk clear. You can still cross freely.
+
+![A bus waits at a light as a pedestrian crosses Maple Street](docs/crossing.webp)
+
+## Build a cabinet
+
+The [cabinet guide](docs/cabinet.md) covers the Batocera launcher, companion display, optional NFC access and service layout. The desktop demo is the easiest place to start before changing a working machine.
+
+![The sample admin dashboard with game library, profiles and cards](docs/admin.jpg)
+
+| Folder | What's inside |
+| --- | --- |
+| [pocket-arcade](pocket-arcade/) | Canvas renderer, floor plans, controller input, routing, weather, signal timing and Blender generators |
+| [arcade-access](arcade-access/) | Web admin, touchscreen interface, permissions, profiles, game library and Batocera agent |
+| [cabinet-companion](cabinet-companion/) | EmulationStation events, marquee service and control maps |
+| [arcade-display](arcade-display/) | Raspberry Pi kiosk, Android companion source and cabinet touch controls |
+
+## Make it your own
+
+See [the development guide](docs/development.md) to customize the town or cabinet art and run the tests. Bug reports with reproduction steps, a browser version and a screenshot from the demo are welcome. Leave addresses, real profiles, card IDs, logs and backups out of public issues.
+
+This community edition uses fictional locations, new title panels and sample data. Supply your own games and media. The original code is available under the [MIT license](LICENSE). Game names identify compatible titles. Third-party games, logos, trademarks and media are outside that license.
+
+If you enjoyed the walk, you can [buy me a coffee](https://buymeacoffee.com/tylerdanielson).

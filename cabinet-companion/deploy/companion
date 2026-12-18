@@ -1,0 +1,37 @@
+#!/bin/bash
+# companion — Batocera service definition.
+# Installs to /userdata/system/services/companion; managed by batocera-services.
+#
+# The daemon is started by ABSOLUTE path. That is load-bearing: pkill matches
+# against the full cmdline, and HANDOFF §6's template (cd + relative path +
+# pkill on a directory pattern) produces a stop that never matches anything.
+#
+# The daemon's own defaults point at the cabinet paths, so no environment is
+# needed here. Boot-time failures (bad python, port taken) land in BOOTLOG;
+# everything after a successful bind goes to the daemon's own rotated log.
+
+DAEMON=/userdata/system/companion/src/server.py
+BOOTLOG=/userdata/system/logs/companion-service.log
+
+case "$1" in
+  start)
+    # idempotent: a second start is a no-op, not a second daemon
+    pgrep -f "python3 $DAEMON" >/dev/null 2>&1 && exit 0
+    # LAN bind (user decision 2026-08-06): admin, marquee, and the keypad
+    # are reachable from any device on the network — phones included. The
+    # code default stays 127.0.0.1; this deployment opts in. Be aware this
+    # includes PUT /overrides and POST /key (keystroke injection) for
+    # anyone on the LAN — appropriate for a home network, not a shared one.
+    COMPANION_HOST=0.0.0.0 python3 "$DAEMON" >>"$BOOTLOG" 2>&1 &
+    ;;
+  stop)
+    pkill -f "python3 $DAEMON" 2>/dev/null
+    ;;
+  restart|reload)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+esac
+
+exit 0

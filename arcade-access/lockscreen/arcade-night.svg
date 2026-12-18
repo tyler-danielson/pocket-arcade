@@ -1,0 +1,307 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <!-- Original Arcade Companion artwork. The central safe area is intentionally quiet. -->
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#181837"/>
+      <stop offset="0.48" stop-color="#0c142c"/>
+      <stop offset="1" stop-color="#251b48"/>
+    </linearGradient>
+    <linearGradient id="ceiling" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4b376d"/>
+      <stop offset="0.48" stop-color="#252340"/>
+      <stop offset="1" stop-color="#4d2d69"/>
+    </linearGradient>
+    <linearGradient id="pink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff97b8"/>
+      <stop offset="0.5" stop-color="#fa618e"/>
+      <stop offset="1" stop-color="#bd376f"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#91f5df"/>
+      <stop offset="1" stop-color="#2fa8b1"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8d76df"/>
+      <stop offset="1" stop-color="#594080"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff0a5"/>
+      <stop offset="0.45" stop-color="#ffcf6b"/>
+      <stop offset="1" stop-color="#df8955"/>
+    </linearGradient>
+    <linearGradient id="left-cabinet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4d4a91"/>
+      <stop offset="1" stop-color="#252d5c"/>
+    </linearGradient>
+    <linearGradient id="right-cabinet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7d3c78"/>
+      <stop offset="1" stop-color="#3e285b"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#164455"/>
+      <stop offset="1" stop-color="#12283d"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#161d37"/>
+      <stop offset="1" stop-color="#242145"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Deep night, soft architectural bands, and a low perspective floor. -->
+  <rect width="1920" height="1080" fill="url(#night)"/>
+  <path d="M0 0H1920V85L1570 55H350L0 85Z" fill="url(#ceiling)"/>
+  <path d="M0 82L350 52H1570L1920 82" fill="none" stroke="#8b65a4" stroke-width="2" opacity="0.22"/>
+  <path d="M0 88L290 64L214 838H0Z" fill="#593269" opacity="0.10"/>
+  <path d="M1920 88L1630 64L1706 838H1920Z" fill="#513b79" opacity="0.11"/>
+  <path d="M0 826Q960 807 1920 826V1080H0Z" fill="url(#floor)"/>
+  <path d="M0 827Q960 808 1920 827" fill="none" stroke="#5b4b84" stroke-width="2" opacity="0.55"/>
+  <g fill="none" stroke="#655181" stroke-width="2" opacity="0.20">
+    <path d="M750 821L120 1080M830 819L540 1080M900 818L815 1080M1020 818L1105 1080M1090 819L1380 1080M1170 821L1800 1080"/>
+    <path d="M0 872Q960 847 1920 872M0 939Q960 906 1920 939M0 1043Q960 999 1920 1043"/>
+  </g>
+  <ellipse cx="235" cy="947" rx="228" ry="38" fill="#0b1127" opacity="0.72"/>
+  <ellipse cx="1730" cy="938" rx="205" ry="37" fill="#0b1127" opacity="0.72"/>
+
+  <!-- Pixel constellations: stepped silhouettes create glow without SVG filters. -->
+  <g fill="#655382" opacity="0.23">
+    <path d="M422 96h12v-12h12v12h12v12h-12v12h-12v-12h-12Z"/>
+    <path d="M779 130h12v-12h12v12h12v12h-12v12h-12v-12h-12Z"/>
+    <path d="M1142 93h12V81h12v12h12v12h-12v12h-12v-12h-12Z"/>
+    <path d="M1480 136h12v-12h12v12h12v12h-12v12h-12v-12h-12Z"/>
+  </g>
+  <g fill="#e3c6ed">
+    <path d="M428 98h8v-8h8v8h8v8h-8v8h-8v-8h-8Z"/>
+    <path d="M1148 95h8v-8h8v8h8v8h-8v8h-8v-8h-8Z"/>
+  </g>
+  <g fill="#81d7d0">
+    <path d="M785 132h8v-8h8v8h8v8h-8v8h-8v-8h-8Z"/>
+    <path d="M1486 138h8v-8h8v8h8v8h-8v8h-8v-8h-8Z"/>
+  </g>
+  <g fill="#e8c87f">
+    <rect x="599" y="78" width="6" height="6"/>
+    <rect x="1001" y="150" width="5" height="5"/>
+    <rect x="1332" y="64" width="6" height="6"/>
+    <rect x="1800" y="215" width="7" height="7"/>
+    <rect x="60" y="337" width="6" height="6"/>
+  </g>
+  <g fill="#8e91bd" opacity="0.65">
+    <rect x="346" y="176" width="4" height="4"/>
+    <rect x="673" y="165" width="4" height="4"/>
+    <rect x="908" y="65" width="4" height="4"/>
+    <rect x="1248" y="159" width="4" height="4"/>
+    <rect x="1565" y="84" width="4" height="4"/>
+    <rect x="1857" y="422" width="4" height="4"/>
+    <rect x="42" y="713" width="4" height="4"/>
+    <rect x="1816" y="727" width="4" height="4"/>
+  </g>
+  <g fill="none" stroke-linecap="round">
+    <path d="M526 137l43-15" stroke="#6c638e" stroke-width="2"/>
+    <path d="M553 128l16-6" stroke="#b9b0d1" stroke-width="2"/>
+    <path d="M1310 132l44-14" stroke="#5c6d88" stroke-width="2"/>
+    <path d="M1340 122l14-4" stroke="#9cc8d3" stroke-width="2"/>
+  </g>
+
+  <!-- A tiny visiting saucer, with a clear little cockpit and candy lights. -->
+  <g transform="translate(100 140) rotate(-11 95 50)">
+    <ellipse cx="95" cy="56" rx="99" ry="34" fill="#282c53"/>
+    <path d="M49 43C48-7 140-7 141 43Z" fill="#426f86" stroke="#88d6d5" stroke-width="4"/>
+    <path d="M64 29C69 9 89 5 103 8" fill="none" stroke="#b2e6df" stroke-width="5" stroke-linecap="round" opacity="0.65"/>
+    <path d="M77 38v-13h9v-8h18v8h9v13" fill="#a5c99f"/>
+    <rect x="83" y="26" width="5" height="7" rx="2" fill="#162c40"/>
+    <rect x="101" y="26" width="5" height="7" rx="2" fill="#162c40"/>
+    <ellipse cx="95" cy="48" rx="92" ry="23" fill="url(#violet)" stroke="#b49ee5" stroke-width="3"/>
+    <path d="M13 55Q95 86 177 55Q153 94 95 96Q37 94 13 55Z" fill="#454574"/>
+    <ellipse cx="95" cy="90" rx="24" ry="7" fill="#78cec6"/>
+    <g fill="#ffd47d">
+      <ellipse cx="39" cy="52" rx="7" ry="4"/>
+      <ellipse cx="76" cy="62" rx="7" ry="4"/>
+      <ellipse cx="116" cy="62" rx="7" ry="4"/>
+      <ellipse cx="153" cy="51" rx="7" ry="4"/>
+    </g>
+    <path d="M81 103l-9 23M110 104l8 19" fill="none" stroke="#597a94" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- Left cabinet: a small mint planet on the CRT, hand-built faceted shell. -->
+  <g transform="translate(48 394)">
+    <path d="M21 2H247L289 28V145L267 213L299 271L277 518H49L24 303L44 225L13 145Z" fill="#17233d" stroke="#111a31" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M247 2l42 26v117l-22 68l32 58l-22 247l-37-20l9-226l-26-50l24-90Z" fill="#1d2544"/>
+    <path d="M21 2H247V132L223 222L249 272L240 498H49L24 303L44 225L13 145Z" fill="url(#left-cabinet)"/>
+    <path d="M21 2H247L256 21H23Z" fill="#8d79be"/>
+    <path d="M34 26H232V101H29Z" fill="#16243e" stroke="#9995cf" stroke-width="3"/>
+    <rect x="43" y="37" width="174" height="51" rx="9" fill="#294553"/>
+    <path d="M48 45h54l-9 10H48ZM164 73h44v6h-50Z" fill="#3f676a"/>
+    <g fill="#8be4cc">
+      <rect x="114" y="47" width="10" height="10"/>
+      <rect x="124" y="57" width="10" height="10"/>
+      <rect x="134" y="47" width="10" height="10"/>
+      <rect x="114" y="67" width="10" height="10"/>
+      <rect x="134" y="67" width="10" height="10"/>
+    </g>
+    <path d="M37 119H219L202 230H56Z" fill="#111a31" stroke="#615e93" stroke-width="4"/>
+    <path d="M49 131H205L191 216H65Z" fill="url(#screen)"/>
+    <path d="M57 139H104L81 204H68Z" fill="#90d6d1" opacity="0.07"/>
+    <circle cx="132" cy="172" r="26" fill="#61b8b2"/>
+    <path d="M113 158q19-18 35 0M121 186q14 9 23-2" fill="none" stroke="#a2e8d2" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="132" cy="174" rx="48" ry="9" transform="rotate(-20 132 174)" fill="none" stroke="#f4c979" stroke-width="5"/>
+    <g fill="#91e6db">
+      <rect x="78" y="151" width="4" height="4"/>
+      <rect x="177" y="143" width="4" height="4"/>
+      <rect x="168" y="201" width="4" height="4"/>
+    </g>
+    <path d="M44 234H217L249 272H25Z" fill="#8679b7" stroke="#ab93c9" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M25 272H249V285H26Z" fill="#39456a"/>
+    <ellipse cx="82" cy="253" rx="20" ry="8" fill="#3d486a"/>
+    <path d="M82 250v-35" fill="none" stroke="#a8bac6" stroke-width="7"/>
+    <circle cx="82" cy="213" r="13" fill="url(#pink)"/>
+    <circle cx="78" cy="208" r="4" fill="#ffd1db"/>
+    <ellipse cx="157" cy="251" rx="12" ry="6" fill="#ffcc78" stroke="#70507b" stroke-width="3"/>
+    <ellipse cx="189" cy="251" rx="12" ry="6" fill="#6cddcc" stroke="#4e5e81" stroke-width="3"/>
+    <path d="M53 306H222L215 476H65Z" fill="#30345e"/>
+    <path d="M60 312L74 465" fill="none" stroke="#7466a1" stroke-width="3"/>
+    <rect x="100" y="327" width="73" height="99" rx="8" fill="#202940" stroke="#545679" stroke-width="3"/>
+    <rect x="114" y="342" width="45" height="14" rx="3" fill="#0b1428"/>
+    <rect x="118" y="345" width="37" height="3" rx="1" fill="#a5b7b3"/>
+    <rect x="123" y="373" width="27" height="18" rx="4" fill="#d77c77"/>
+    <path d="M127 379h19" stroke="#ffb8a3" stroke-width="3"/>
+    <circle cx="137" cy="410" r="4" fill="#131c30"/>
+    <g fill="#151e36">
+      <rect x="92" y="449" width="8" height="16" rx="3"/>
+      <rect x="108" y="449" width="8" height="16" rx="3"/>
+      <rect x="124" y="449" width="8" height="16" rx="3"/>
+      <rect x="140" y="449" width="8" height="16" rx="3"/>
+      <rect x="156" y="449" width="8" height="16" rx="3"/>
+      <rect x="172" y="449" width="8" height="16" rx="3"/>
+    </g>
+    <path d="M49 498H240v16H49Z" fill="#111b32"/>
+    <path d="M54 505h50M188 505h45" stroke="#67c0c1" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- Right cabinet: warm shell, geometric comet game, two generous candy buttons. -->
+  <g transform="translate(1579 386)">
+    <path d="M45 4H261L286 150L257 225L283 286L260 521H35L8 278L35 216L15 135V30Z" fill="#19223a" stroke="#111a31" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M45 4L15 30V135L35 216L8 278L35 521L65 500L42 278L64 223L45 131Z" fill="#2b2747"/>
+    <path d="M45 4H261L286 150L257 225L283 286L260 500H65L42 278L64 223L45 131Z" fill="url(#right-cabinet)"/>
+    <path d="M45 4H261L265 22H45Z" fill="#c277a1"/>
+    <path d="M61 29H248L258 102H61Z" fill="#291f3b" stroke="#cd8bb0" stroke-width="3"/>
+    <path d="M72 41H236L242 88H72Z" fill="#514061"/>
+    <path d="M120 50h20v-8h15v8h20v15h-20v15h-15V65h-20Z" fill="#ffc97e"/>
+    <path d="M85 56h19v7H85M190 63h35v7h-35" stroke="#ad6e8e" stroke-width="3"/>
+    <path d="M68 120H260L237 229H82Z" fill="#161a31" stroke="#9e628c" stroke-width="4"/>
+    <path d="M81 133H245L226 216H92Z" fill="#302c50"/>
+    <path d="M91 140H127L110 208H97Z" fill="#f0c7d7" opacity="0.06"/>
+    <path d="M117 192l58-43l-26 48Z" fill="#96629d"/>
+    <path d="M130 189l47-36l-22 33Z" fill="#e79da7"/>
+    <circle cx="180" cy="159" r="15" fill="#ffd886"/>
+    <circle cx="176" cy="155" r="5" fill="#fff1b9"/>
+    <path d="M202 181h7v-7h7v7h7v7h-7v7h-7v-7h-7Z" fill="#8bd7cd"/>
+    <g fill="#c4a6d4">
+      <rect x="109" y="157" width="4" height="4"/>
+      <rect x="224" y="147" width="4" height="4"/>
+      <rect x="163" y="205" width="4" height="4"/>
+    </g>
+    <path d="M64 235H257L283 278H42Z" fill="#b86c99" stroke="#df94b7" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M42 278H283v14H44Z" fill="#653961"/>
+    <ellipse cx="108" cy="257" rx="19" ry="8" fill="#633e64"/>
+    <path d="M108 253v-35" stroke="#bcc4d2" stroke-width="7"/>
+    <circle cx="108" cy="215" r="13" fill="url(#teal)"/>
+    <circle cx="104" cy="211" r="4" fill="#cbffeb"/>
+    <ellipse cx="193" cy="258" rx="12" ry="6" fill="#d8b6ee" stroke="#7a497a" stroke-width="3"/>
+    <ellipse cx="228" cy="258" rx="12" ry="6" fill="#ffca75" stroke="#8a506e" stroke-width="3"/>
+    <path d="M64 311H258L245 477H79Z" fill="#482c54"/>
+    <path d="M250 318L239 465" stroke="#9d5d89" stroke-width="3"/>
+    <rect x="131" y="330" width="73" height="99" rx="8" fill="#2a253c" stroke="#805277" stroke-width="3"/>
+    <rect x="145" y="344" width="45" height="14" rx="3" fill="#14172b"/>
+    <rect x="149" y="347" width="37" height="3" rx="1" fill="#c0b9c6"/>
+    <rect x="154" y="374" width="27" height="18" rx="4" fill="#68b5ae"/>
+    <path d="M158 380h19" stroke="#b6e8d2" stroke-width="3"/>
+    <circle cx="168" cy="413" r="4" fill="#131c30"/>
+    <path d="M116 450h103M118 459h99" stroke="#291e3b" stroke-width="6" stroke-linecap="round"/>
+    <path d="M65 500H260v17H65Z" fill="#171a30"/>
+    <path d="M71 507h46M204 507h48" stroke="#e18c99" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- A soft, curious star-creature peeking down from the right-hand wall. -->
+  <g transform="translate(1638 175) rotate(8 91 96)">
+    <path d="M27 89L10 63L36 64L48 32L66 55L95 18L110 54L145 43L140 72L170 85L144 104L157 134L125 130L106 159L88 139L58 154L54 126L25 123Z" fill="#34545f" opacity="0.35"/>
+    <path d="M37 85L25 69L48 71L56 49L70 69L94 40L104 69L128 60L125 81L146 91L126 104L136 121L113 119L102 139L87 123L67 135L63 115L42 115Z" fill="url(#teal)" stroke="#a0e7d1" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="74" cy="94" rx="6" ry="9" fill="#213547"/>
+    <ellipse cx="107" cy="93" rx="6" ry="9" fill="#213547"/>
+    <circle cx="72" cy="91" r="2" fill="#e9fff2"/>
+    <circle cx="105" cy="90" r="2" fill="#e9fff2"/>
+    <path d="M85 108q8 8 15-1" fill="none" stroke="#326074" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="61" cy="105" rx="7" ry="3" fill="#e9c2b8" opacity="0.8"/>
+    <ellipse cx="121" cy="103" rx="7" ry="3" fill="#e9c2b8" opacity="0.8"/>
+    <path d="M21 39l-9-12M151 36l9-12M170 122l14 2" stroke="#b6afcf" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- Pocket robot, low on the floor so the title and instructions stay unobstructed. -->
+  <g transform="translate(365 843) rotate(-7 80 90)">
+    <ellipse cx="82" cy="176" rx="84" ry="14" fill="#10172c" opacity="0.75"/>
+    <path d="M77 25V6" stroke="#94a9c4" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="77" cy="3" r="9" fill="#ef93ac"/>
+    <circle cx="74" cy="0" r="3" fill="#ffd8e3"/>
+    <rect x="24" y="26" width="110" height="81" rx="25" fill="url(#violet)" stroke="#afa1d6" stroke-width="3"/>
+    <rect x="36" y="40" width="86" height="49" rx="15" fill="#192e42"/>
+    <path d="M48 50h22" stroke="#557185" stroke-width="3" stroke-linecap="round"/>
+    <rect x="53" y="58" width="10" height="16" rx="4" fill="#a1ecd4"/>
+    <rect x="95" y="58" width="10" height="16" rx="4" fill="#a1ecd4"/>
+    <path d="M73 77q7 5 14 0" fill="none" stroke="#83d5c7" stroke-width="3" stroke-linecap="round"/>
+    <rect x="11" y="54" width="13" height="28" rx="6" fill="#68548c"/>
+    <rect x="134" y="54" width="13" height="28" rx="6" fill="#68548c"/>
+    <rect x="39" y="104" width="81" height="47" rx="15" fill="#6972a3" stroke="#9ba2c7" stroke-width="3"/>
+    <path d="M38 119l-14 14l-13-8M121 120l17-9l8-18" fill="none" stroke="#8899b7" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="10" cy="124" r="9" fill="#bbafd8"/>
+    <circle cx="148" cy="91" r="9" fill="#bbafd8"/>
+    <rect x="51" y="145" width="15" height="22" rx="6" fill="#394c6c"/>
+    <rect x="94" y="145" width="15" height="22" rx="6" fill="#394c6c"/>
+    <rect x="39" y="159" width="32" height="14" rx="7" fill="#8da6bd"/>
+    <rect x="91" y="159" width="32" height="14" rx="7" fill="#8da6bd"/>
+    <circle cx="65" cy="126" r="7" fill="#ffd286"/>
+    <path d="M82 122h19M82 131h13" stroke="#333e61" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- A sleepy mint alien, balancing a token beside the opposite cabinet. -->
+  <g transform="translate(1395 871) rotate(5 90 68)">
+    <ellipse cx="88" cy="136" rx="78" ry="13" fill="#10172c" opacity="0.8"/>
+    <path d="M42 36L29 7M120 33l16-28" fill="none" stroke="#78beb7" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="28" cy="6" r="7" fill="#d5b4e5"/>
+    <circle cx="136" cy="5" r="7" fill="#d5b4e5"/>
+    <path d="M24 72Q19 24 81 24Q140 24 141 72L133 108Q112 129 80 128Q39 128 27 107Z" fill="url(#teal)" stroke="#99ded0" stroke-width="3"/>
+    <path d="M44 72q11-12 22 0M94 72q11-12 22 0" fill="none" stroke="#254554" stroke-width="5" stroke-linecap="round"/>
+    <path d="M73 91q8 9 17 0" fill="none" stroke="#356375" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="44" cy="87" rx="9" ry="4" fill="#d5a8ae" opacity="0.75"/>
+    <ellipse cx="119" cy="87" rx="9" ry="4" fill="#d5a8ae" opacity="0.75"/>
+    <path d="M30 96L10 108M137 94l24-19" stroke="#72c2b7" stroke-width="11" stroke-linecap="round"/>
+    <path d="M49 121l-5 13M111 121l5 13" stroke="#58a7a7" stroke-width="12" stroke-linecap="round"/>
+    <ellipse cx="168" cy="58" rx="18" ry="23" transform="rotate(17 168 58)" fill="#a76b51"/>
+    <ellipse cx="164" cy="56" rx="18" ry="23" transform="rotate(17 164 56)" fill="url(#gold)" stroke="#ffe4a2" stroke-width="3"/>
+    <path d="M159 45l-6 20M168 44l-6 22" stroke="#c99154" stroke-width="3" stroke-linecap="round"/>
+    <path d="M166 20l4-10M189 30l9-7" stroke="#e5c38b" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- Loose tokens, an oversized button, and pixel confetti frame the lower corners. -->
+  <g transform="translate(77 976) rotate(-15)">
+    <ellipse cx="0" cy="0" rx="32" ry="12" fill="#98654f"/>
+    <ellipse cx="0" cy="-8" rx="32" ry="12" fill="url(#gold)" stroke="#ffe2a2" stroke-width="2"/>
+    <ellipse cx="0" cy="-8" rx="22" ry="7" fill="none" stroke="#bf8a58" stroke-width="2"/>
+    <path d="M-4-11h8v6h-8Z" fill="#be8854"/>
+  </g>
+  <g transform="translate(1818 987) rotate(15)">
+    <ellipse cx="0" cy="3" rx="51" ry="23" fill="#11182d"/>
+    <ellipse cx="0" cy="-2" rx="44" ry="21" fill="#704774"/>
+    <path d="M-35-16v14c0 21 70 21 70 0v-14Z" fill="#9d4774"/>
+    <ellipse cx="0" cy="-16" rx="35" ry="18" fill="url(#pink)" stroke="#ffc2d1" stroke-width="2"/>
+    <path d="M-19-20q16-11 35-1" fill="none" stroke="#ffd2de" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+  </g>
+  <g fill="#8874aa" opacity="0.7">
+    <rect x="224" y="1005" width="10" height="10" transform="rotate(13 229 1010)"/>
+    <rect x="1655" y="1027" width="8" height="8" transform="rotate(18 1659 1031)"/>
+    <rect x="39" y="1021" width="7" height="7"/>
+  </g>
+  <g fill="#70b0ad" opacity="0.6">
+    <rect x="299" y="970" width="8" height="8" transform="rotate(24 303 974)"/>
+    <rect x="1867" y="911" width="9" height="9" transform="rotate(-20 1871 915)"/>
+    <rect x="1577" y="1036" width="6" height="6"/>
+  </g>
+  <path d="M13 291h15v-15h9v15h15v9H37v15h-9v-15H13ZM1851 353h13v-13h8v13h13v8h-13v13h-8v-13h-13Z" fill="#82729b" opacity="0.65"/>
+</svg>

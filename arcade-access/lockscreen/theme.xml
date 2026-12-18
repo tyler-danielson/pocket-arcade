@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Loaded only from the disposable, empty arcade_access system. -->
+<theme defaultView="basic">
+  <formatVersion>7</formatVersion>
+  <view name="system, basic, detailed, grid, video, gamecarousel">
+    <image name="arcadeLockBackground" extra="true">
+      <path>./arcade-night.svg</path>
+      <pos>0 0</pos>
+      <size>1 1</size>
+      <zIndex>500</zIndex>
+    </image>
+    <text name="arcadeLockBrand" extra="true">
+      <text>ARCADE COMPANION</text>
+      <pos>0.1 0.21</pos>
+      <size>0.8 0.045</size>
+      <fontSize>0.025</fontSize>
+      <alignment>center</alignment>
+      <color>A4E7F4</color>
+      <zIndex>501</zIndex>
+    </text>
+    <text name="arcadeLockTitle" extra="true">
+      <text>Adventure awaits!</text>
+      <pos>0.08 0.27</pos>
+      <size>0.84 0.12</size>
+      <fontSize>0.075</fontSize>
+      <alignment>center</alignment>
+      <color>FFF5DF</color>
+      <zIndex>501</zIndex>
+    </text>
+    <text name="arcadeLockInstruction" extra="true">
+      <text>Enter your PIN on the touchscreen to play.</text>
+      <pos>0.1 0.405</pos>
+      <size>0.8 0.065</size>
+      <fontSize>0.028</fontSize>
+      <alignment>center</alignment>
+      <color>E0E8F7</color>
+      <zIndex>501</zIndex>
+    </text>
+    <helpsystem name="help">
+      <pos>0 1.1</pos>
+      <textColor>00000000</textColor>
+      <iconColor>00000000</iconColor>
+    </helpsystem>
+  </view>
+  <view name="system">
+    <carousel name="systemcarousel"><visible>false</visible></carousel>
+    <text name="systemInfo"><visible>false</visible></text>
+  </view>
+  <view name="basic, detailed, grid, video, gamecarousel">
+    <textlist name="gamelist"><visible>false</visible></textlist>
+    <imagegrid name="gamegrid"><visible>false</visible></imagegrid>
+    <gamecarousel name="gamecarousel"><visible>false</visible></gamecarousel>
+  </view>
+</theme>

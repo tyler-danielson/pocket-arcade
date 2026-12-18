@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Arcade Companion</title>
+  <link rel="stylesheet" href="../fonts/fonts.css">
+  <link rel="stylesheet" href="pi.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">◈</span> ARCADE COMPANION</div>
+    <div id="connection" role="status">Connecting…</div>
+  </header>
+  <main>
+    <section id="artwork" class="view" aria-label="Game artwork">
+      <div class="art-box">
+        <div id="fallback"><span id="fallback-system">BATOCERA</span><strong id="fallback-title">Ready to play</strong></div>
+        <img id="art" alt="" hidden>
+      </div>
+    </section>
+    <section id="information" class="view" aria-label="Game information" hidden>
+      <div class="info-heading"><div id="info-system" class="eyebrow"></div><h2 id="info-title"></h2></div>
+      <dl id="facts"></dl>
+      <div id="description" tabindex="0"></div>
+    </section>
+    <section id="controls" class="view" aria-label="Game controls" hidden>
+      <div class="controls-heading"><div><div class="eyebrow">TOUCH CONTROLS</div><h2 id="controls-title">Choose a game</h2></div><span class="mode">GAME TOOLS</span></div>
+      <div id="controls-grid" aria-label="Emulator commands"></div>
+      <p id="control-status" role="status" aria-live="polite">Launch a game on the main screen</p>
+    </section>
+    <div id="quick-feedback" role="status" aria-live="polite" hidden></div>
+  </main>
+  <footer class="toolbar">
+    <nav aria-label="Display view">
+      <button type="button" id="art-button" aria-pressed="true">Artwork</button>
+      <button type="button" id="info-button" aria-pressed="false">Game info</button>
+      <button type="button" id="controls-button" aria-pressed="false">Controls</button>
+    </nav>
+    <div id="quick-controls" role="group" aria-label="Quick game controls"></div>
+    <div id="menu-control" role="group" aria-label="Return to arcade menu"></div>
+  </footer>
+  <dialog id="control-confirm" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-description"></p>
+    <div class="confirm-actions"><button id="confirm-cancel" type="button">Cancel</button><button id="confirm-go" type="button">Confirm</button></div>
+  </dialog>
+  <script type="module" src="pi.js"></script>
+</body>
+</html>

@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arcade Companion · Admin</title><link rel="stylesheet" href="/access.css"><link rel="stylesheet" href="/game-library.css"></head>
+<body class="admin">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="games" viewBox="0 0 24 24"><path d="M7 6h10c2 0 3.2 1.5 3.7 4l1.1 6.2a2.5 2.5 0 0 1-4.3 2.2L15 16H9l-2.5 2.4a2.5 2.5 0 0 1-4.3-2.2L3.3 10C3.8 7.5 5 6 7 6Z"/><path d="M6 11h4M8 9v4m7-1h.2m2.4-2h.2"/></symbol>
+    <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 5a3.5 3.5 0 0 1 0 6.5m2 3a5 5 0 0 1 3.5 5"/></symbol>
+    <symbol id="card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h3m-3 4h5m4-4q1 2 0 4m3-6q2 4 0 8"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="idle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12h6"/></symbol>
+    <symbol id="pencil" viewBox="0 0 24 24"><path d="M15 5 19 9M4 20l4.5-1 12-12a2.83 2.83 0 0 0-4-4l-12 12L4 20Z"/></symbol>
+  </svg>
+  <header class="admin-header">
+    <div class="frame">
+      <a href="/admin" class="wordmark">
+        <svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32"><path fill="currentColor" fill-rule="evenodd" d="M18 0 36 18 18 36 0 18ZM18 5 5 18l13 13 13-13Z"/><circle fill="currentColor" cx="18" cy="14" r="3.5"/><path fill="currentColor" d="M16.5 16h3v5h-3zM11 20h14l-3 3h-8z"/></svg>
+        <span>Arcade <b>Companion</b></span>
+      </a>
+      <span id="connection" role="status">Connecting</span>
+      <button id="menu-toggle" type="button" hidden aria-expanded="false" aria-controls="admin-nav" aria-label="Navigation menu">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <nav class="tabs" id="admin-nav" aria-label="Admin pages" hidden>
+        <button data-tab="dashboard" class="selected" aria-current="page">Overview</button>
+        <button data-tab="library">Game Library</button>
+        <button data-tab="profiles">Profiles</button>
+        <button data-tab="cards">Cards</button>
+        <button data-tab="games">Inventory</button>
+        <button data-tab="settings">Settings</button>
+        <button data-tab="history">History</button>
+        <button id="signout" hidden>Sign out</button>
+      </nav>
+    </div>
+  </header>
+<main class="admin-main frame">
+  <section id="login" class="card narrow" hidden><h1 id="login-title">Welcome back</h1><p id="login-description">Sign in to manage profiles, cards, and game access.</p><form id="login-form"><label class="setup-only" hidden>Code on the Pi touchscreen<input name="code" inputmode="numeric" autocomplete="off" maxlength="8"></label><label>Admin web password<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><label class="setup-only" hidden>Admin recovery PIN · 6–12 digits<input name="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12"></label><p class="setup-only hint" hidden>The PIN unlocks the arcade. The separate web password protects these settings.</p><button type="submit" class="primary" id="login-submit">Sign in</button></form></section>
+  <div id="workspace" hidden>
+    <section id="game-library" data-page="library" hidden>
+      <div class="gl-heading">
+        <div><h1>Game Library</h1><p id="gl-stats">Loading your collection…</p></div>
+        <div class="gl-source">
+          <button id="gl-steam" type="button" aria-pressed="false" title="Browse Steam games">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="16" cy="8" r="5"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="17" r="3.5"/><path d="M1 14l7 3m3-10-4 6.5m4.5 4L17 13"/></svg>
+            Steam library <span id="gl-steam-count"></span>
+          </button>
+          <span id="gl-network">Checking NAS</span><button id="gl-scan" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 9A8.5 8.5 0 0 0 5 7L3 10m0-6v6h6m-5 5a8.5 8.5 0 0 0 15 2l2-3m0 6v-6h-6"/></svg>Scan NAS</button>
+        </div>
+      </div>
+      <div class="gl-media-search">
+        <span id="gl-media-summary" role="status">New games get previews and manuals automatically when available.</span>
+        <button type="button" id="gl-find-media" title="Check every game in the arcade for missing video previews and PDF manuals">Find missing media</button>
+      </div>
+      <div id="gl-steam-info" hidden>
+        <div><strong id="gl-steam-stats"></strong><p id="gl-steam-note"></p></div>
+        <button id="gl-refresh-steam" type="button">Refresh Steam</button>
+      </div>
+      <div id="gl-job" hidden><div><span id="gl-description" role="status"></span><progress id="gl-progress"></progress></div><button id="gl-cancel" type="button">Cancel</button></div>
+      <div id="gl-alert" role="status" hidden></div>
+      <div class="gl-tools">
+        <label>System<select id="gl-system"><option value="">All systems</option><option value="steam">Steam</option></select></label>
+        <label>Find games<span class="search-field"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><input id="gl-query" type="search" placeholder="Title or filename" maxlength="150"></span></label>
+        <label>Show<select id="gl-filter"><option value="all">All games</option><option value="visible">In the arcade</option><option value="hidden">Hidden</option><option value="nas">On NAS</option><option value="demand">On demand</option><option value="local">On arcade PC</option><option value="edited">Edited metadata</option><option value="download" hidden>Needs download</option></select></label>
+        <div class="gl-layout" role="group" aria-label="Game library view">
+          <button type="button" id="gl-covers" aria-label="Cover view" title="Cover view" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
+          <button type="button" id="gl-list" aria-label="List view" title="List view" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/></svg></button>
+        </div>
+      </div>
+      <div id="gl-selection" hidden><strong id="gl-chosen"></strong><button id="gl-clear">Clear</button><button class="primary" id="gl-review">Review selection</button></div>
+      <div class="gl-table">
+        <div class="gl-row gl-head"><input type="checkbox" id="gl-select" aria-label="Select this page"><label for="gl-select" id="gl-first-column">Game</label><span>Size</span><span>Recommended</span><span>In arcade</span><span id="gl-page-info"></span></div>
+        <div id="gl-rows" aria-busy="true"></div>
+        <div id="gl-empty" hidden>No games match these filters. Try another title or system.</div>
+      </div>
+      <div class="gl-pagination"><span id="gl-range"></span><button id="gl-prev">Previous</button><button id="gl-next">Next</button></div>
+      <p class="hint" id="gl-scan-time"></p>
+      <dialog id="gl-edit" aria-labelledby="gl-title">
+        <form id="gl-form">
+          <div class="gl-dialog-heading"><p id="gl-system-name" class="hint"></p><button id="gl-close" type="button" aria-label="Close game options"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
+          <div id="gl-preview" hidden></div>
+          <div class="gl-game-heading"><h2 id="gl-title"></h2><p id="gl-file"></p>
+            <button type="button" id="gl-meta-open"><svg class="icon" aria-hidden="true"><use href="#pencil"/></svg>Edit metadata</button>
+          </div>
+          <div id="gl-advice"></div>
+          <fieldset id="gl-modes"><legend>Arcade visibility and storage</legend></fieldset>
+          <div class="gl-footer"><p class="hint" id="gl-note"></p><p id="gl-error" role="alert" hidden></p>
+          <div class="gl-dialog-actions"><button type="button" id="gl-dismiss">Cancel</button><button class="primary" id="gl-save">Save changes</button></div></div>
+        </form>
+        <form id="gl-meta-form" hidden novalidate autocomplete="off">
+          <div class="gl-meta-head">
+            <div><h2 id="gl-meta-title" tabindex="-1">Edit metadata</h2><p id="gl-meta-game"></p></div>
+            <button id="gl-meta-close" type="button" aria-label="Close metadata editor"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+          </div>
+          <div id="gl-meta-tabs" role="group" aria-label="Metadata sections" hidden>
+            <button type="button" data-section="details" aria-pressed="true"><span class="gl-tab-long">Game details</span><span class="gl-tab-short">Details</span></button>
+            <button type="button" data-section="artwork" aria-pressed="false">Artwork</button>
+            <button type="button" data-section="media" aria-pressed="false"><span class="gl-tab-long">Video &amp; manual</span><span class="gl-tab-short">Media</span></button>
+            <button type="button" data-section="catalog" aria-pressed="false">Catalog</button>
+          </div>
+          <div id="gl-meta-body">
+            <p id="gl-meta-load" role="status">Loading metadata…</p>
+            <div id="gl-meta-details" hidden>
+              <div class="gl-meta-cover"><div id="gl-meta-front"></div><button id="gl-meta-change" type="button">Edit artwork</button></div>
+              <div class="gl-meta-grid" id="gl-meta-main"></div>
+              <div class="gl-meta-grid" id="gl-meta-release"></div>
+            </div>
+            <div id="gl-meta-artwork" hidden>
+              <div id="gl-meta-preview"></div>
+              <div class="gl-meta-tools">
+                <label>Artwork type<select id="gl-meta-kind"></select></label>
+                <p id="gl-meta-use"></p>
+                <input type="file" accept="image/jpeg,image/png,image/webp" id="gl-meta-file" aria-label="Upload artwork" hidden>
+                <button type="button" id="gl-meta-upload">Choose image</button>
+                <p class="hint" id="gl-meta-format">Use a PNG, JPEG or WebP up to 20 MB.</p>
+                <div class="gl-meta-links">
+                  <button type="button" id="gl-meta-remove">Remove</button>
+                  <button type="button" id="gl-meta-revert">Restore original</button>
+                </div>
+              </div>
+            </div>
+            <div id="gl-meta-media" hidden>
+              <div class="gl-clip">
+                <div class="gl-clip-screen">
+                  <video id="gl-meta-player" aria-label="Game preview" preload="metadata" controls playsinline muted hidden></video>
+                  <span id="gl-meta-empty-video">No video yet</span>
+                </div>
+                <div>
+                  <h3>Video preview</h3>
+                  <p class="hint">Attract mode plays this muted for players who can access the game. Signed-out visitors see artwork.</p>
+                  <p class="gl-attachment" id="gl-meta-video-name"></p>
+                  <input type="file" hidden id="gl-meta-video" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Upload video">
+                  <div class="gl-media-actions">
+                    <button type="button" id="gl-meta-video-choose">Choose video</button>
+                    <button type="button" id="gl-meta-video-remove" hidden>Remove</button>
+                    <button type="button" id="gl-meta-video-undo" hidden>Restore original</button>
+                  </div>
+                  <small>MP4, MOV or WebM · Up to 5 minutes, 256 MB</small>
+                </div>
+              </div>
+              <div class="gl-manual">
+                <div>
+                  <h3>Game manual</h3>
+                  <p class="gl-attachment" id="gl-meta-manual-name"></p>
+                  <small>PDF · Up to 64 MB</small>
+                  <input type="file" hidden id="gl-meta-manual" accept=".pdf,application/pdf" aria-label="Upload manual">
+                </div>
+                <div class="gl-media-actions">
+                  <a id="gl-meta-download" download="manual.pdf" hidden>Download PDF</a>
+                  <button type="button" id="gl-meta-manual-choose">Choose PDF</button>
+                  <button type="button" id="gl-meta-manual-remove" hidden>Remove</button>
+                  <button type="button" id="gl-meta-manual-undo" hidden>Restore original</button>
+                </div>
+              </div>
+            </div>
+            <div id="gl-meta-catalog" hidden>
+              <div class="gl-meta-grid" id="gl-meta-extra"></div>
+              <p class="hint">These fields go into Batocera’s game list. Player access and age restrictions stay the same.</p>
+            </div>
+          </div>
+          <div class="gl-meta-foot">
+            <div id="gl-meta-transfer" hidden>
+              <div><span id="gl-meta-transfer-label" role="status"></span><progress id="gl-meta-progress" aria-labelledby="gl-meta-transfer-label"></progress></div>
+              <button type="button" id="gl-meta-stop">Stop upload</button>
+            </div>
+            <p id="gl-meta-error" role="alert" hidden></p>
+            <div class="gl-dialog-actions">
+              <button type="button" id="gl-meta-reset" hidden>Restore all</button>
+              <button type="button" id="gl-meta-cancel">Cancel</button>
+              <button type="submit" class="primary" id="gl-meta-save" disabled>Save metadata</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </section>
+    <section data-page="dashboard" aria-labelledby="overview-title">
+      <div class="page-title">
+        <h1 id="overview-title">Cabinet overview</h1>
+        <a href="/panel" target="_blank" rel="noopener" class="button preview-link" aria-label="Preview touchscreen" title="Preview touchscreen">
+          <svg class="icon" aria-hidden="true"><use href="#monitor"/></svg>Preview touchscreen<svg class="icon out" aria-hidden="true"><use href="#external"/></svg>
+        </a>
+      </div>
+      <div class="cabinet-summary">
+        <div class="session">
+          <svg class="cabinet-icon" aria-hidden="true" viewBox="0 0 68 64" fill="none" shape-rendering="crispEdges">
+            <path fill="#101722" d="M8 56h52v3H8z"/>
+            <path fill="#2f4262" d="M17 5h34v16h-4v11h5v6h-2v19H18V38h-2v-6h5V21h-4z"/>
+            <path fill="#0e1929" d="M19 7h30v12h-2v13H21V19h-2zM19 38h30v17H19z"/>
+            <path fill="#6bdaba" d="M17 5h34v2H17zM17 7h2v13h-2zm32 0h2v13h-2zM19 20h2v9h-2zm28 0h2v9h-2zM16 30h3v4h-3zm33 0h3v4h-3zM16 34h36v2H16zm2 4h2v19h-2zm30 0h2v19h-2z"/>
+            <path fill="#376967" d="M20 38h28v2H20zm1 16h26v2H21z"/>
+            <path fill="#9184de" d="M21 9h26v5H21zM20 16h28v2H20zM20 51h28v2H20z"/>
+            <path fill="#e8d4ff" d="M26 9h4l-3 5h-4zm7 0h2l-3 5h-2zm9 0h3l-3 5h-3z"/>
+            <path fill="#365574" d="M23 19h22v12H23z"/>
+            <path fill="#142238" d="M24 20h20v10H24z"/>
+            <path fill="#89f5d3" d="M30 21h1v2h-1zm7 0h1v2h-1zm-6 2h6v1h2v1h1v3h-2v-1h-8v1h-2v-3h1v-1h2zm0 5h2v1h-2zm4 0h2v1h-2z"/>
+            <path fill="#101a28" d="M31 25h2v1h-2zm4 0h2v1h-2z"/>
+            <path fill="#8c9ec4" d="M19 32h30v2H19zM23 31h2v3h-2zm12 0h2v3h-2zM29 42h10v7H29z"/>
+            <path fill="#ffab85" d="M22 29h4v3h-4zm12 0h4v3h-4zm-7 3h3v1h-3zm13 0h3v1h-3z"/>
+            <path fill="#152331" d="M30 43h8v5h-8z"/><path fill="#f7b994" d="M31 44h2v2h-2zm4 0h2v2h-2z"/>
+            <path fill="#89e9c9" d="M7 19h2v6H7zm-2 2h6v2H5zm52 17h2v6h-2zm-2 2h6v2h-6z"/>
+            <path fill="#ae9eee" d="M58 10h2v2h-2zM10 43h2v2h-2zM63 25h2v2h-2z"/>
+          </svg>
+          <div class="session-content">
+            <h2 id="mode-title">Current session</h2>
+            <p id="session-info"></p>
+            <p id="agent-error" class="error" role="alert"></p>
+            <button id="lock-now" hidden><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>Lock arcade</button>
+            <p id="lock-hint" class="hint" hidden>If a game is running, confirm on the touchscreen before closing it.</p>
+          </div>
+        </div>
+        <div class="shortcuts" id="stats">
+          <a href="#library"><svg class="icon" aria-hidden="true"><use href="#games"/></svg>Game Library<svg class="icon end" aria-hidden="true"><use href="#next"/></svg></a>
+          <a href="#profiles"><svg class="icon" aria-hidden="true"><use href="#people"/></svg>Profiles<span id="profile-count"></span><svg class="icon end" aria-hidden="true"><use href="#next"/></svg></a>
+          <a href="#cards"><svg class="icon" aria-hidden="true"><use href="#card"/></svg>NFC cards<span id="card-count"></span><svg class="icon end" aria-hidden="true"><use href="#next"/></svg></a>
+        </div>
+      </div>
+      <div class="overview-columns">
+        <section aria-labelledby="recent-title">
+          <div class="section-title"><h2 id="recent-title">Recently played</h2><a href="#history">View history<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></div>
+          <div id="recent-games"></div>
+        </section>
+        <section aria-labelledby="access-title">
+          <div class="section-title"><h2 id="access-title">Access control</h2><a href="#settings">Settings<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></div>
+          <ul id="readiness" class="checklist"></ul>
+          <p class="hint" id="setup-hint">Verify your Admin recovery PIN before enabling locking. You can use PINs without an NFC reader.</p>
+          <h3>NFC reader</h3>
+          <ul id="nfc-readiness" class="checklist"></ul>
+          <p class="hint" id="reader-hint">Connect a reader and enroll cards whenever you are ready. PINs keep working.</p>
+        </section>
+      </div>
+    </section>
+    <section data-page="profiles" hidden>
+      <div class="page-title"><div><h1>Profiles</h1></div><button id="new-profile" class="primary"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Add profile</button></div>
+      <div id="profile-list" class="records"></div>
+      <form id="profile-form" class="editor" hidden>
+        <h2 id="profile-title">Edit profile</h2><input name="id" type="hidden">
+        <div class="form-grid">
+          <label>Name<input name="name" required maxlength="60"></label>
+          <label><span id="profile-pin-label">PIN (optional)</span><input name="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12"></label>
+          <label>After login<select name="login_destination" aria-describedby="destination-help"><option value="all_games">All Games</option><option value="systems">Systems</option></select></label>
+        </div>
+        <p class="hint" id="destination-help">After login, this menu opens unless the player already chose a game.</p>
+        <div class="choices"><label><input name="all_games" type="checkbox"> All installed games</label><label><input name="enabled" type="checkbox" checked> Profile enabled</label></div>
+        <div id="allowlist">
+          <p class="hint">Only selected games are available to this player. New games need your approval.</p>
+          <div class="picker-filters">
+            <label class="picker-search">Find games<input id="profile-search" type="search" placeholder="Title or system" autocomplete="off"></label>
+            <label>System<select id="profile-system"></select></label>
+            <label>Age rating<select id="profile-age" aria-describedby="age-filter-help"><option value="">All ratings</option><option value="unrated">Unrated</option><option value="3">Rated up to 3+</option><option value="7">Rated up to 7+</option><option value="10">Rated up to 10+</option><option value="12">Rated up to 12+</option><option value="13">Rated up to 13+</option><option value="16">Rated up to 16+</option><option value="17">Rated up to 17+</option><option value="18">Rated up to 18+</option></select></label>
+            <label>Show<select id="profile-selection"><option value="">All games</option><option value="selected">Selected games</option><option value="unselected">Not selected</option></select></label>
+            <label>Sort by<select id="profile-sort"><option value="title">Title A–Z</option><option value="system">System, then title</option><option value="age">Age rating, youngest first</option><option value="selected">Selected first</option></select></label>
+          </div>
+          <div class="picker-help"><p id="age-filter-help" class="hint">Age limits use the minimum rating and exclude unrated games.</p><button type="button" id="reset-picker">Reset filters</button></div>
+          <div class="picker-selection"><p id="selected-count" role="status" aria-live="polite"></p><div class="picker-bulk"><button type="button" id="select-matching">Select all matches</button><button type="button" id="clear-matching">Clear selected matches</button></div></div>
+          <p class="hint picker-scope">Bulk changes apply to every match. Games outside the filter keep their selections.</p>
+          <div id="profile-games" class="profile-game-grid" tabindex="-1" aria-label="Games available for this profile"></div>
+          <div class="picker-footer"><span id="picker-visible" class="hint"></span><button type="button" id="profile-more" hidden>Show 120 more</button></div>
+        </div>
+        <div class="actions"><button type="button" id="cancel-profile">Cancel</button><button class="primary">Save profile</button></div>
+      </form>
+    </section>
+    <section data-page="cards" hidden><div class="page-title"><div><h1>Cards</h1></div><button id="enroll-card" class="primary"><svg class="icon" aria-hidden="true"><use href="#card"/></svg>Scan a new card</button></div><p class="hint">A profile card unlocks its game list. A game card grants that one game, launches it, then locks again when you exit.</p><div id="card-list" class="records"></div>
+      <form id="card-form" class="editor" hidden><h2 id="card-title">New card</h2><p id="scan-status" role="status"></p><input name="id" type="hidden"><div class="form-grid"><label>Card name<input name="label" required maxlength="80" placeholder="Alex’s card or King Boo"></label><label>Card type<select name="kind"><option value="profile">Profile card</option><option value="game">Game card</option></select></label></div><label>Unlocks<select name="target" required></select></label><label class="inline"><input name="enabled" type="checkbox" checked> Card enabled</label><div class="actions"><button type="button" id="cancel-card">Cancel</button><button class="primary" id="save-card">Save card</button></div></form></section>
+    <section data-page="games" hidden><div class="page-title"><div><h1>Inventory</h1></div><button id="refresh-games">Refresh game list</button></div><div class="inventory-search"><label>Find a game<span class="search-field"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><input id="game-search" type="search" placeholder="Title, system or filename"></span></label><span class="hint" id="game-count" role="status"></span></div>
+      <div id="game-list" class="records"></div><p class="hint">Games are identified by system and ROM path. A renamed or removed game needs explicit reassignment. Original ROMs, artwork, and saves stay in place.</p></section>
+    <section data-page="settings" hidden><div class="page-title"><div><h1>Settings</h1></div></div><div class="settings-list">
+      <form id="touchpanel-form" class="card">
+        <div class="section-title"><h2>Town &amp; daily game</h2><a class="button" href="/panel" target="_blank" rel="noopener">Preview touchpanel<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a></div>
+        <div class="touch-settings">
+          <fieldset>
+            <legend>Town lighting and weather</legend>
+            <div class="day-clock"><span id="day-clock"></span><div class="day-sky" id="day-sky" aria-hidden="true"></div></div>
+            <div id="touch-light" class="form-grid"></div>
+            <p class="hint">Follow the arcade’s local date and time or choose a scene. Automatic weather changes throughout the day, works offline and follows the selected season. All effects stay outdoors.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Game of the day</legend>
+            <div class="day-feature" id="day-feature" role="status">
+              <span id="day-cover" aria-hidden="true"></span>
+              <div><strong id="day-title"></strong><span id="day-caption" class="hint"></span></div>
+            </div>
+            <div id="touch-daily" class="form-grid"></div>
+            <p class="hint">The featured cabinet lights up. Players who can’t access it see a pick from their own games.</p>
+          </fieldset>
+        </div>
+        <h2 class="section-title">Attract mode</h2>
+        <div class="touch-settings">
+          <fieldset>
+            <legend>Arcade tour</legend>
+            <div id="touch-tour" class="form-grid"></div>
+            <p class="hint">Pauses start on arrival. Move either joystick or press any player button to take over.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Idle marquee</legend>
+            <div id="touch-idle" class="form-grid"></div>
+            <p class="hint" id="touch-tour-hint"></p>
+          </fieldset>
+        </div>
+        <h2 class="section-title">Marquee &amp; touchpanel</h2>
+        <div class="touch-settings">
+          <fieldset>
+            <legend>Tablet and Pi display</legend>
+            <div id="touch-display" class="form-grid"></div>
+            <p class="hint">Game Info uses your saved layout. If a game has no marquee logo, the display falls back to its artwork.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Player sessions</legend>
+            <div id="touch-session" class="form-grid">
+              <label>Auto-lock after (minutes)<input name="minutes" type="number" min="0.5" max="120" step="0.5" required></label>
+            </div>
+            <p class="hint">Only idle menu time counts. Games can finish, even while paused.</p>
+          </fieldset>
+        </div>
+        <div class="actions"><span class="hint" id="touch-status" role="status"></span><button type="button" id="touch-reset">Use recommended defaults</button><button type="submit" class="primary" id="touch-save" disabled>Save settings</button></div>
+      </form>
+      <form id="arcade-display-form" class="card"><h2>Arcade floor display</h2><p class="hint">Applies to the main arcade screen and saves on the arcade PC.</p><p id="display-error" class="error" role="alert"></p><div id="arcade-display-fields" class="form-grid"></div><div class="actions"><button type="button" id="load-arcade-display">Load display settings</button><button class="primary" id="save-arcade-display" disabled>Save display settings</button></div></form>
+      <form id="recovery-form" class="card"><h2>Verify recovery PIN</h2><label>Admin profile PIN<input name="pin" type="password" inputmode="numeric" autocomplete="off" required></label><p class="hint">Verify this before enabling locking, and again after changing the Admin PIN or restoring a backup.</p><button>Verify PIN</button></form>
+      <div class="card"><h2>Access control</h2><p id="enforcement-description"></p><button id="enforcement-toggle" class="primary">Enable locking</button><p class="hint">Changing this setting requires the arcade to be at the main menu.</p></div>
+      <div class="card"><h2>NFC reader</h2><p id="reader-status"></p><p class="hint">Optional PN532 over SPI, chip select GPIO5. PIN locking works without a reader. Connect the reader and enroll cards later; only a physical scan verifies it.</p></div>
+      <form id="password-form" class="card"><h2>Web password</h2><label>Current password<input name="current" type="password" autocomplete="current-password" required></label><label>New password · at least 12 characters<input name="password" type="password" minlength="12" maxlength="200" autocomplete="new-password" required></label><button>Change password</button></form>
+      <div class="card"><h2>Backup and restore</h2><p class="hint">Backups include profiles, favorites, touchpanel settings, card identities, allowlists and hashed PINs. Keep the file private. The web password and machine keys are not included.</p><a class="button" href="/api/admin/backup" download>Download backup</a><label>Restore a backup<input id="restore-file" type="file" accept=".json,application/json"></label><button id="restore-backup">Restore selected file</button></div></div><details class="activity-note"><summary>Points and play time</summary><p>Session history is recorded now. Chore points, balances, and timed credits are reserved for a later update. No credits are deducted in this version.</p></details></section>
+    <section data-page="history" hidden><div class="page-title"><div><h1>History</h1></div></div><p class="hint">Play duration measures the time a game is open, including pause and menus. Saves are shared as before.</p><div id="history-list" class="records"></div></section>
+  </div>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+</main><dialog id="confirm-dialog"><h2 id="confirm-title"></h2><p id="confirm-text"></p><div class="actions"><button id="confirm-no">Cancel</button><button id="confirm-yes" class="primary">Confirm</button></div></dialog><script src="/game-metadata.js" defer></script><script src="/game-library.js" defer></script><script src="/admin.js" defer></script></body></html>
