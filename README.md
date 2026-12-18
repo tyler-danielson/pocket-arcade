@@ -63,4 +63,6 @@ See [the development guide](docs/development.md) to customize the town or cabine
 
 This community edition uses fictional locations, new title panels and sample data. Supply your own games and media. The original code is available under the [MIT license](LICENSE). The optional [Linux USB/IP compatibility patch](usb-bridge/pi/compat/) retains its upstream [GPL-2.0-or-later license](usb-bridge/pi/compat/COPYING). Game names identify compatible titles. Third-party games, logos, trademarks and media are outside the MIT license.
 
-If you enjoyed the walk, you can [buy me a coffee](https://buymeacoffee.com/tylerdanielson).
+## Support Pocket Arcade
+
+<a href="https://buymeacoffee.com/tylerdanielson"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="196" height="55"></a>
