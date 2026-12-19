@@ -35,6 +35,8 @@ Neighbors return fire only to players who join in. Move after a throw leaves the
 
 For cover, keep a finished snowman between you and the thrower. It stops direct shots from either side, including your own, and stays intact. Watch for a burst of powder where the snowball hits. Partial builds can catch low throws, but higher shots can sail over them. Step out to the side for a clear throw, then duck back behind the snowman.
 
+Watch the fighters near the pizza shop after a neighbor finishes a snowman. After their opening throws, fighters look for cover with room to step out on the sidewalk. They tuck in, step out to throw, then duck back. Try moving to one side to make them change position, or time your shot for the moment they step out.
+
 ## Walking and driving through banks
 
 Approach a bank from the far side. Its crest hides the lower part of the character until they step through. Both players and passing pedestrians press a narrow path into raised snow. A car or bus makes a wider opening with deeper grooves under its tires. Loose powder collects at the edges, and falling snow gradually covers the path again.

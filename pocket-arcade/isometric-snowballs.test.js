@@ -197,3 +197,102 @@ test('removing a snowman during flight leaves the rest of the throw clear',()=>{
   advance(33);
   assert.equal(game.players[0].score,1);
 });
+
+test('a fighter takes cover, blocks the player, steps out to hit back and ducks in again',()=>{
+  for(const fps of [10,30,60]){
+    const {world,tools,game}=snowballLane(),m=buildCover(tools);
+    Object.assign(world.player,{x:8.82,y:2.3});
+    const f=game.pairs[0].team[1];
+    let tucked,blocked=false,reply,returned=false;
+    for(let i=0;i<8.7*fps;i++){
+      const prev={...f.p};
+      game.tick(1/fps,true);
+      if(i>0)assert.ok(Math.hypot(f.p.x-prev.x,f.p.y-prev.y)<3.2/fps);
+      assert.ok(world.canOccupy(f.p.x,f.p.y,.26)&&town.sidewalk(f.p.x,f.p.y));
+      if(i===Math.floor(4.43*fps)){
+        assert.equal(game.pose(f.p).duck,1);
+        assert.ok(f.p.x>m.x&&f.p.y===m.y);
+        tucked={...f.p};
+        assert.ok(game.toss(0));
+        assert.equal(game.players[0].target,f);
+      }
+      if(!tucked)continue;
+      if(game.bursts.some(b=>b.cover===m&&b.x<m.x))blocked=true;
+      const shot=game.shots.find(b=>b.from===f&&b.target===game.players[0]);
+      if(shot){
+        assert.ok(blocked);
+        assert.ok(Math.hypot(shot.x-tucked.x,shot.y-tucked.y)>.9);
+        reply=shot;
+      }
+      if(reply&&f.duck===1&&Math.hypot(f.p.x-tucked.x,f.p.y-tucked.y)<.01)returned=true;
+    }
+    assert.ok(reply?.hit&&returned);
+    assert.equal(game.players[0].score,0);
+  }
+});
+
+test('the fighter changes sides when a player flanks the snowman, then resumes walking if it melts',()=>{
+  const {world,tools,game,advance}=snowballLane(),m=buildCover(tools);
+  Object.assign(world.player,{x:8.82,y:2.3});
+  const f=game.pairs[0].team[1];
+  advance(266);
+  assert.ok(game.toss(0));
+  advance(36);
+  Object.assign(world.player,{x:8.6,y:4.05});
+  advance(64);
+  assert.equal(f.duck,1);
+  assert.ok(f.p.y<m.y-.5&&f.p.x>m.x);
+  tools.reset();
+  for(let i=0;i<150;i++){
+    const prev={...f.p};
+    advance(1);
+    assert.ok(Math.hypot(f.p.x-prev.x,f.p.y-prev.y)<.06);
+    assert.ok(town.sidewalk(f.p.x,f.p.y));
+  }
+  assert.ok(!f.cover&&!f.rejoining&&!f.duck);
+  assert.equal(f.p.y,2.3);
+  game.reset();
+  assert.ok(!f.opened&&!f.cover);
+});
+
+test('two opponents can use separate snowmen without shooting into their own',()=>{
+  const {tools,game,advance}=snowballLane();
+  buildCover(tools);
+  tools.snowmen.push({x:7,y:2.3,stage:3});
+  const pair=game.pairs[0],users=new Set();
+  for(let i=0;i<15*60;i++){
+    advance(1);
+    if(pair.team.every(f=>f.cover))assert.notEqual(pair.team[0].cover.m,pair.team[1].cover.m);
+    for(const b of game.shots)if(b.from.cover){
+      const {m}=b.from.cover,dx=b.tx-b.x,dy=b.ty-b.y;
+      const gap=Math.abs((m.x-b.x)*dy-(m.y-b.y)*dx)/Math.hypot(dx,dy);
+      assert.ok(gap>.48);
+      users.add(b.from);
+    }
+  }
+  assert.deepEqual(users,new Set(pair.team));
+});
+
+test('walkers use the curbside build and finish a turn back to the sidewalk after the exchange',()=>{
+  for(const [x,y] of [[9,4.15],[4.95,3.05]]){
+    const {world,game,tools}=snowballLane();
+    const m={x,y,stage:2};
+    tools.snowmen.push(m);
+    const team=game.pairs[0].team;
+    let sheltered=false,threw=false;
+    for(let i=0;i<460;i++){
+      if(i===110)m.stage=3;
+      const before=team.map(f=>({...f.p}));
+      game.tick(.05,true);
+      for(const [k,f] of team.entries()){
+        if(i>0)assert.ok(Math.hypot(f.p.x-before[k].x,f.p.y-before[k].y)<.16);
+        assert.ok(town.sidewalk(f.p.x,f.p.y)&&world.canOccupy(f.p.x,f.p.y,.26));
+        if(m.stage<3)assert.ok(!f.cover);
+        if(f.duck===1)sheltered=true;
+        if(f.cover&&f.wind>0)threw=true;
+      }
+    }
+    assert.ok(sheltered&&threw);
+    assert.ok(team.every(f=>!f.cover&&!f.rejoining));
+  }
+});

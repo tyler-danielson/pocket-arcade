@@ -260,7 +260,7 @@
     if(lean){
       ctx.save();ctx.translate(...p);ctx.rotate(lean);ctx.translate(-p[0],-p[1]);
     }
-    paintSprite(pose?{...pl,facing:pose.facing}:pl,p,s,second,passerby);
+    paintSprite(pose?{...pl,facing:pose.facing,duck:pose.duck}:pl,p,s,second,passerby);
     if(lean)ctx.restore();
     if(pose?.wind)snowballs.windup(pose,p[0],p[1],s);
     if(pl.work)shovels.drawWork(pl);
@@ -274,7 +274,9 @@
       const row=Math.max(0,sp.facings.findIndex(f=>f.toLowerCase()===pl.facing));
       const walk=sp.walkFrames||[0,1,2,3],phase=passerby?pl.index:0;
       const stride=tour.active&&!passerby?time*ArcadeFollow.STROLL:time;
-      const frame=pl.moving?walk[(Math.floor(stride*(sp.fps||8))+phase)%walk.length]:(sp.idleFrame||0);
+      // Brace on the bent-knee frame when tucked behind a snowman.
+      const frame=pl.moving?walk[(Math.floor(stride*(sp.fps||8))+phase)%walk.length]:
+        pl.duck>.5?walk[1]:(sp.idleFrame||0);
       const sw=sp.width/sp.cols,sh=sp.height/sp.rows;
       const source=sp.rects?.[row]?.[frame]||[frame*sw,row*sh,sw,sh];
       const h=s*2.0,w=h*source[2]/source[3],anchor=sp.anchor||[.5,.91];
