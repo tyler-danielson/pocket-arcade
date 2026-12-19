@@ -9,6 +9,7 @@
 
   const ROOM_WIDTH = 12, ROOM_HEIGHT = 11, ROW_PITCH = 14;
   const CAPACITY = 12, PLAYER_RADIUS = 0.18, WALK_SPEED = 3.15;
+  const DOOR_LANDING = 2.18;
   const CABINET_WIDTH = 1.4, CABINET_DEPTH = 1.25;
   const CELL_SIZE = 2, HALL_HALF_WIDTH = 8;
   const REVEAL_START = 6.5, REVEAL_FULL = 4.5;
@@ -93,6 +94,9 @@
   class World {
     constructor(catalog,initialLayout='genre') {
       this.initialLayout=initialLayout;
+      // Temporary street obstacles belong to this world, never the shared town index.
+      this.snowmen=[];
+      this.snowRevision=0;
       this._initial = clone(catalog || { systems: [], games: [] });
       this._sampleSerial = 0;
       this._nearbyId = null;
@@ -382,6 +386,19 @@
     nearbyBus(player=this.player){
       return this.area==='street'?town.village.nearby(player):null;
     }
+    // Routes can bend around obstacles, but arrivals need their exact spot.
+    streetLanding(x,y){
+      const bus=town.village.closest({x,y});
+      if(Math.abs(bus.landing.y-y)<.95&&Math.abs(bus.x-x)<2.14)return true;
+      const block=town.village.at(x,y);
+      if(block)return Math.abs(y-block.y-10.62)<.9&&
+        (Math.abs(x-block.x-17.72)<.9||block.lots.some(l=>Math.abs(l.x-x)<.9));
+      if(town.plan.locations.some(o=>Math.hypot(o.entry.x-x,o.entry.y-y)<1))return true;
+      return this.doorsFor('street').some(d=>{
+        const east=d.alongX===false;
+        return Math.hypot(x-d.x-(east?DOOR_LANDING:0),y-d.y-(east?0:DOOR_LANDING*d.side))<.94;
+      });
+    }
     busRoutes(){
       const stop=this.nearbyBus();
       return stop?town.village.routes(stop,this.returnStop):[];
@@ -500,7 +517,7 @@
         ?arcadeDoors.get(site):this.doorsFor(area).find(d=>d.destination===from);
       if(!arrival)return false;
       // When P2 comes back, start at the threshold so the walk in is visible.
-      const offset=door.stair ? .32 : onFoot||second&&this._sameScene(area,site) ? .48 : 2.18;
+      const offset=door.stair ? .32 : onFoot||second&&this._sameScene(area,site) ? .48 : DOOR_LANDING;
       const east=arrival.alongX===false;
       Object.assign(player,{x:door.stair?player.x:arrival.x+(east?offset:0),
         y:arrival.y+(east?0:arrival.side*offset),facing:east?'se':arrival.side>0?'sw':'ne',moving:false});
@@ -592,6 +609,15 @@
     }
 
     canOccupy(x, y, radius = PLAYER_RADIUS, area = this.area) {
+      if(area==='street'&&this.snowmen.length){
+        const reach=.55+radius;
+        for(const m of this.snowmen){
+          if(Math.abs(x-m.x)<reach&&(x-m.x)**2+(y-m.y)**2<reach*reach)return false;
+        }
+      }
+      return this.canOccupyTerrain(x,y,radius,area);
+    }
+    canOccupyTerrain(x, y, radius = PLAYER_RADIUS, area = this.area) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
       const f=this.placeAt(area);
       if(f){

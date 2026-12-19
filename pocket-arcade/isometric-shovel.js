@@ -413,14 +413,16 @@
     [9,101],[-19,90],[34,86],[50,1],[-43,74]
   ];
   function create({g,world,project,getScale,puff}){
-    // Use the same obstacle query as walking. Ice, water and solid scenery
-    // cannot supply powder or accept deposits.
-    const allowed=(x,y)=>world.canOccupy(x,y,.055,'street')&&
+    // Powder is cached by terrain cell. Packing a base should block feet,
+    // but leave the surrounding snow available for the body and head.
+    const allowed=(x,y)=>world.canOccupyTerrain(x,y,.055,'street')&&
       ((x-25.3)/3.53)**2+((y+56.1)/4.63)**2>1;
     const snow=terrain(allowed),tools=sites.map(([x,y],id)=>({id,x,y}));
     const changes=new Map(),carried=[null,null];
     let enabled=false,outside=false,still=false,outer=[],revision=0;
     function reset(){
+      if(snowmen.length)world.snowRevision++;
+      pedestrians.length=0;
       carried.fill(null);changes.clear();snow.clear();snowmen.length=0;outer=[];enabled=outside=false;revision++;
     }
     function candidates(visit){
@@ -560,7 +562,81 @@
       g.beginPath();g.arc(u,v,r,0,2*Math.PI);g.fillStyle=shade;g.fill();
       g.lineWidth=max(1,r*.06);g.strokeStyle='#567baf';g.stroke();
     }
-    const snowmen=[];
+    const snowmen=world.snowmen??[],pedestrians=[];
+    // Leave both boarding positions, door landings and the entire signal
+    // crossing free. Once a pair steps off a curb they must finish together.
+    function reserved(x,y){
+      const p={x,y};
+      const close=q=>hypot(q.x-x,q.y-y)<1.1;
+      if(world.visitors.some(close)||pedestrians.some(close)||world.nearbyDoor(p)||world.streetLanding(x,y))return true;
+      let blocked=false;
+      api.streets?.links(p,p,(a,b)=>{
+        const dx=b.x-a.x,dy=b.y-a.y;
+        const t=max(0,min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));
+        if(hypot(x-a.x-dx*t,y-a.y-dy*t)<1.2)blocked=true;
+      });
+      return blocked;
+    }
+    // A pedestrian's clock (or traffic light) still controls progress along
+    // the block. Compute a short sideways step around bases once per trail,
+    // shared by both directions, footprints and snowball players.
+    const trails=new WeakMap();
+    function planTrail([x,y,u,v],sidewalk,fromCurb){
+      const length=hypot(u-x,v-y);
+      if(!length)return null;
+      const dx=(u-x)/length,dy=(v-y)/length;
+      const nearby=[];
+      for(const m of snowmen){
+        const along=(m.x-x)*dx+(m.y-y)*dy;
+        const side=(m.y-y)*dx-(m.x-x)*dy;
+        if(hypot(side,max(0,-along,along-length))<.85)nearby.push(along);
+      }
+      if(!nearby.length)return null;
+      // At each sample, stay in the same lane or shift by one. Prefer
+      // short detours close to the original path, on either side of a base.
+      const n=ceil(length/.15),step=length/n;
+      let last=new Map(),best;
+      for(let i=0;i<=n;i++){
+        const s=i*step,limit=nearby.some(d=>abs(d-s)<2.5)?11:0;
+        const next=new Map();
+        const lanes=fromCurb&&i===0?0:limit;
+        for(let k=-lanes;k<=lanes;k++){
+          const side=k*.15,px=x+dx*s-dy*side,py=y+dy*s+dx*side;
+          if(limit&&(!sidewalk(px,py)||!world.canOccupy(px,py,.265,'street')))continue;
+          let cost=last.size?Infinity:0,prev;
+          for(let j=k-1;j<=k+1;j++){
+            const from=last.get(j);
+            if(!from)continue;
+            const score=from.cost+(j===k?0:1);
+            if(score<cost){cost=score;prev=from;}
+          }
+          if(cost<Infinity)next.set(k,{i,side,cost:cost+abs(side),prev});
+        }
+        if(!next.size&&last.size)break; // A completely blocked sidewalk ends here.
+        last=next;
+      }
+      for(const node of last.values())if(!best||node.cost<best.cost)best=node;
+      if(!best)return null;
+      const sides=[],end=best.i;
+      let start;
+      for(let a=best;a;a=a.prev){sides[a.i]=a.side;start=a.i;}
+      return {x,y,dx,dy,step,start,end,sides};
+    }
+    function detour(p,route,sidewalk,fromCurb=false){
+      if(!snowmen.length)return;
+      let entry=trails.get(route);
+      if(!entry||entry.revision!==world.snowRevision){
+        entry={revision:world.snowRevision,path:planTrail(route,sidewalk,fromCurb)};
+        trails.set(route,entry);
+      }
+      if(!entry.path)return;
+      const {x,y,dx,dy,step,start,end,sides}=entry.path;
+      const s=(p.x-x)*dx+(p.y-y)*dy,t=max(start,min(end,s/step));
+      const i=floor(t),side=sides[i]+(t-i)*(sides[min(i+1,end)]-sides[i]);
+      const shift=t*step-s;
+      if(abs(shift)>.001)p.moving=false;
+      p.x+=dx*shift-dy*side;p.y+=dy*shift+dx*side;
+    }
     const costs=[.45,.263,.127];
     function unfinished(p){
       let best=null,r=2.05;
@@ -581,11 +657,11 @@
       let m=unfinished(p);
       if(!m){
         // Try the blade first, then either shoulder when beside a wall.
-        for(const angle of [0,.72,-.72,1.48,-1.48,Math.PI]){
+        for(const angle of [0,.72,-.72,1.48,-1.48,2.2,-2.2,Math.PI]){
           const x=p.x+1.32*(tool.dx*cos(angle)-tool.dy*sin(angle));
           const y=p.y+1.32*(tool.dy*cos(angle)+tool.dx*sin(angle));
           if(!allowed(x,y)||!world.canOccupy(x,y,.59,'street')||
-            world.nearbyDoor?.({x,y})||snowmen.some(other=>hypot(x-other.x,y-other.y)<1.45))continue;
+            reserved(x,y)||snowmen.some(other=>hypot(x-other.x,y-other.y)<1.45))continue;
           m={x,y,stage:0};break;
         }
         if(!m)return 'Find an open spot in the snow';
@@ -604,6 +680,7 @@
           snowmen.splice(max(0,oldest),1);
         }
         snowmen.push(m);
+        world.snowRevision++;
       }
       m.stage++;
       if(!still)puff(m.x+.56,m.y,0,1,14,0);
@@ -611,8 +688,7 @@
       return true;
     }
     function neighborSite({x,y}){
-      if(!outside||still||!allowed(x,y)||!world.canOccupy(x,y,.62,'street')||
-        world.nearbyDoor?.({x,y})||world.visitors.some(p=>hypot(x-p.x,y-p.y)<1.1))return null;
+      if(!outside||still||!allowed(x,y)||!world.canOccupyTerrain(x,y,.62,'street')||reserved(x,y))return null;
       let clear=true;
       candidates(s=>{if(hypot(x-s.x,y-s.y)<1.25)clear=false;});
       if(!clear)return null;
@@ -671,8 +747,9 @@
       }
       g.restore();
     }
-    return {snow,snowmen,build,buildHint,nearby,actors,toggle,reset,update,boots,
+    const api={snow,snowmen,pedestrians,detour,build,buildHint,nearby,actors,toggle,reset,update,boots,
       sweep,neighborSite,neighborLayer,drawWork,held:i=>!!carried[i],get revision(){return revision;}};
+    return api;
   }
   const api={create,terrain,sites,BASE};
   if(typeof module==='object'&&module.exports)module.exports=api;

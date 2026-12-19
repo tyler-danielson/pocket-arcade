@@ -13,6 +13,8 @@ Walk out of the arcade and look for a red shovel with a gold chevron just to the
 
 Stand in open snow and tap Back once to pack a base, again for the middle and twig arms, then once more for the head, scarf and hat. Either player can finish a nearby snowman. Each stage uses snow from the ground, starting with the tallest part of a pile. If the ground is bare, push in another load or wait for fresh snow.
 
+The base is solid as soon as you pack it. Steer around it when walking by hand. Both players in Wander and Walk To will find a way around, and neighbors will step aside on the sidewalk. If a path is too narrow, neighbors stop short of the snowman. Leave doorways, bus stops and crosswalks clear when choosing a spot.
+
 Up to 32 snowmen can stay in town during the session. They survive visits indoors and disappear when the snow clears or the page reloads.
 
 Walk into an existing mound to shift it. Try turning across the end of a path to push the pile to one side. When you're standing at a door or bus stop, that interaction takes priority. Step away to put down the shovel. Each player can carry a different shovel. Going indoors returns a carried shovel to its stand.
@@ -56,4 +58,4 @@ The [Blender model generator](art/build_winter.py) builds three snowman stages a
 
 ## Checks
 
-Run `node --test isometric-depth.test.js isometric-winter.test.js isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js isometric-neighbors.test.js isometric-snowballs.test.js` from this directory. The tests cover camera visibility, footpaths, tire ruts, traffic density, refilling, plow routes, snowman construction, shoveling, snowball fights and reduced motion.
+Run `node --test isometric-depth.test.js isometric-winter.test.js isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js isometric-neighbors.test.js isometric-snowballs.test.js isometric-snowmen.test.js` from this directory. The tests cover camera visibility, footpaths, tire ruts, traffic density, refilling, plow routes, snowman construction and collisions, sidewalk detours, shoveling, snowball fights and reduced motion.

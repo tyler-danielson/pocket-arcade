@@ -111,7 +111,7 @@
   // Build a short sidewalk -> curb -> opposite curb -> sidewalk trip.
   // Keep the walker's state on the same route as its light, so off-screen
   // blocks can be evicted and the walk cannot drift from the traffic clock.
-  function crossings(route,clear,sidewalk){
+  function crossings(route,clear,sidewalk,detour){
     const people=[];
     for(const light of route.signals){
       const {x,y,dx,dy,width}=light;
@@ -142,15 +142,29 @@
       const a=approach(-1),b=approach(1);
       if(!a||!b)continue;
       const stops=[a.end,a.curb,b.curb,b.end];
+      const approaches=[a,b].map(({curb,end})=>[curb.x,curb.y,end.x,end.y]);
       const dir=index%2?1:-1,start=dir>0?0:3;
       const speed=1.42+(index%5)*.095;
       people.push({...stops[start],index,light,stops,dir,next:start+dir,
+        approaches,sidewalk,detour,
         speed,crossSpeed:Math.max(speed,2*half/3.14),moving:false,
         facing:'sw',pause:0,crossing:false,waiting:false});
     }
     return people;
   }
   function stepWalker(p,dt){
+    // Keep distance along the sidewalk separate from lateral movement.
+    // Only the two approaches can bend. Never drift out of a crossing.
+    if(p.track){p.x=p.track.x;p.y=p.track.y;}
+    advanceWalker(p,dt);
+    if(!p.detour)return;
+    const leg=p.next-(p.dir>0?1:0);
+    if(leg===1){p.track=null;return;}
+    p.track??={};
+    p.track.x=p.x;p.track.y=p.y;
+    p.detour(p,p.approaches[leg/2],p.sidewalk,true);
+  }
+  function advanceWalker(p,dt){
     p.moving=false;
     if(p.pause>0){p.pause=Math.max(0,p.pause-dt);return;}
     const target=p.stops[p.next],x=target.x-p.x,y=target.y-p.y,d=Math.hypot(x,y);

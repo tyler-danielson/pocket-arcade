@@ -27,6 +27,7 @@
   class Navigation{
     constructor(world,area=world.area,streets=null){
       this.world=world;this.area=area;this.cells=new Map();this.edges=new Map();
+      this.snowRevision=world.snowRevision;
       this.streets=area==='street'?streets:null;
     }
     canOccupy(x,y,radius){return this.world.canOccupy(x,y,radius,this.area);}
@@ -306,6 +307,11 @@
       if(dx||dy||this.structure!==world.rooms)this.cancel();
       if(!this.walking||dt<=0)return world.step(dx,dy,dt);
       if(this.crossing)return this.waitOrCross(dt);
+      if(world.area==='street'&&this.navigation.snowRevision!==world.snowRevision){
+        // Discard both the route and cached grid clearance, keeping the trip and bus stops.
+        this.navigation=new Navigation(world,world.area,this.streets);
+        this.path=[];this.search=null;this.stuck=0;this.retries=0;
+      }
       if(this.jump){
         this.request.status=world.jumpTo(this.location.id)?'arrived':'failed';
         return p;
@@ -583,7 +589,8 @@
       const cross=streets&&route.crossing;
       if(cross&&!cross.waiting)return;
       if(this.structure!==world.rooms||this.area!==area||this.door!==door||this.streets!==streets||
-          (area==='street'&&!this.search&&this.navigation.cells.size>12000)){
+          (area==='street'&&(this.navigation.snowRevision!==world.snowRevision||
+            !this.search&&this.navigation.cells.size>12000))){
         this.structure=world.rooms;this.area=area;this.door=door;
         this.streets=streets;
         this.rejoining=null;

@@ -355,7 +355,8 @@
     const seasons=seasonal.create({g,world,day,project,getScale,plane,glow});
     const outside=harbor.create({g,rect,text,glow,arrow,project,getScale,seasons});
     const expansion=villageKit.renderer({g,world,project,getScale,plane,rect,text,glow,seasons,village});
-    const traffic=trafficKit.create({g,world,day,sidewalk,project,getScale,images,request,village});
+    const traffic=trafficKit.create({g,world,day,sidewalk,project,getScale,images,request,village,tools:seasons.tools});
+    seasons.tools.streets=traffic.streets;
     const visited=new Set();
     function discover(){
       if(world.area!=='street')return;

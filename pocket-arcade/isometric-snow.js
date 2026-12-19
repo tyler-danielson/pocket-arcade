@@ -279,7 +279,12 @@
     }
     function follow(actors,lines){
       if(!onSnow)return;
-      for(const {item} of actors)if(item&&typeof item.moving==='boolean')step(item);
+      // Use the same foot positions for tracks and for reserving build sites.
+      tools.pedestrians.length=0;
+      for(const {item} of actors)if(item&&typeof item.moving==='boolean'){
+        if(item.trailKey||item.stops)tools.pedestrians.push(item);
+        step(item);
+      }
       if(!active)return;
       for(const route of lines)for(const car of route.vehicles){
         if(car.plow)plow(car);

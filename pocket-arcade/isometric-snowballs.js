@@ -107,6 +107,7 @@
         const stride=max(0,sin((c.clock+sign*.93)*2*PI/3));
         const dodge=c.active?.85*min(1,c.clock,17-c.clock)*stride**3:0;
         const pos=c.at(f.start+sign*(dodge-offset));
+        tools.detour(pos,paths[c.index],town.sidewalk);
         const step=(pos.x-p.x)*c.dx+(pos.y-p.y)*c.dy;
         p.moving=abs(step)>.001;
         const dir=c.active||!p.moving?sign:Math.sign(step);

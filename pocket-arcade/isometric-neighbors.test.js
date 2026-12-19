@@ -70,7 +70,8 @@ test('helpers use sidewalks, including generated blocks, and leave through traff
   assert.equal(tools.snowmen.length,8);
   for(const m of tools.snowmen){
     assert.ok(m.neighbor&&m.stage===3);
-    assert.ok(world.canOccupy(m.x,m.y,.62,'street')&&town.sidewalk(m.x,m.y));
+    assert.ok(world.canOccupyTerrain(m.x,m.y,.62,'street')&&town.sidewalk(m.x,m.y));
+    assert.equal(world.canOccupy(m.x,m.y),false);
     assert.ok(!world.nearbyDoor(m)&&!town.village.nearby(m));
   }
   assert.deepEqual(crossing,{x:2,y:5,index:3,trailKey:{},moving:true});

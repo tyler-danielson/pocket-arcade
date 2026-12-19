@@ -195,7 +195,7 @@
     }
     return {links,sidewalk,canCross:signals.canCross};
   }
-  function create({g,world,sidewalk,project,getScale,day,images,request,village}){
+  function create({g,world,sidewalk,project,getScale,day,images,request,village,tools}){
     const core=mainLines(),outer=new Map(),grid=signals.sideStreets();
     let last=null,clock=0,elapsed=0,enabled=false,covered=false;
     let nowForSignals=0;
@@ -292,7 +292,7 @@
       }
       for(const route of lines){
         roadCrew(route,covered);
-        if(person)route.people??=signals.crossings(route,(x,y)=>world.canOccupy(x,y,.28,'street'),sidewalk);
+        if(person)route.people??=signals.crossings(route,(x,y)=>world.canOccupyTerrain(x,y,.28,'street'),sidewalk,tools?.detour);
         if(elapsed>0)advance(route,elapsed,walkers);
         if(person)for(const p of route.people)person(p);
         for(const c of route.vehicles){

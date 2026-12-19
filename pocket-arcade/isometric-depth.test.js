@@ -8,7 +8,7 @@ const {village}=require('./isometric-town.js');
 function bank(){
   const s=create({g:{canvas:{clientWidth:960,clientHeight:720}},
     project:(x,y)=>[480+(x-y)*45,360+(x+y)*26],getScale:()=>45,
-    world:{area:'street',canOccupy:()=>true}});
+    world:{area:'street',canOccupyTerrain:()=>true}});
   for(let i=-31;i<=31;i++)s.tools.snow.plow(-1.25,i/8,0,-1,.94);
   assert.ok(s.tools.snow.at(0,0)>.75);
   return s;

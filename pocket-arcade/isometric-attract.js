@@ -122,6 +122,9 @@
         Object.assign(p,walkAt(route,p.index,w.clock));
         if(w.job)work(w,p,dt);
       }
+      // Include passersby without chores, after any new bases were packed.
+      for(const {item:p} of actors)if(Array.isArray(p?.trailKey))
+        tools.detour(p,p.trailKey,town.sidewalk);
     };
   }
   const outfits=new Map();
