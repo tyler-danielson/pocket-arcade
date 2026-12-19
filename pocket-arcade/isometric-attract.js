@@ -164,6 +164,13 @@
       return {x:cab.x,y:cab.y,z:.38,zoom:Math.min(2.7,height/365,width/510),offset:.17};
     }
     if(world.venue)return null;
+    if(tour.walk.snowballFight){
+      // Frame the whole exchange instead of looking down the walking route.
+      const group=tour.walk.snowballFight;
+      const x=group.reduce((sum,q)=>sum+q.x,0)/group.length;
+      const y=group.reduce((sum,q)=>sum+q.y,0)/group.length;
+      return {x,y,z:1.55,zoom:Math.max(.52,Math.min(1.42,height/720,width/970)),offset:0};
+    }
     const outdoors=world.area==='street',paused=!tour.walk.walking||tour.walk.waited>0;
     const next=tour.walk.path[0],lead=next?Math.min(1,1.22/Math.max(.01,Math.hypot(next.x-p.x,next.y-p.y))):0;
     const pan=paused?Math.sin(time*.4)*.65:0;
@@ -189,7 +196,7 @@
         world.venue?.name||world.houseFloor?.name||site.name;
       const leg=street&&tour.walk.waited>0?tour.walk.waypoint:null;
       const transit=leg?.title;
-      const name=featured?(featured.shortName||featured.name):
+      const name=tour.walk.snowballFight?'Snowball fight':featured?(featured.shortName||featured.name):
         transit?(leg.arrival?'Arrived in ':'Waiting for the bus to ')+transit:place;
       const category=featured?[featured.id===day.id?'Game of the day':'Now showing',systemFor(featured.systemId).name,featured.year].filter(Boolean).join('   /   '):
         transit?'Village Transit   /   '+leg.name:world.villageBlock?'Arcade Village':

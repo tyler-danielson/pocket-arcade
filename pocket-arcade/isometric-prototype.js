@@ -954,6 +954,8 @@
     const route=tour.active?tour.walk:walk;
     const sx2=modalOpen()?0:p2x+(keys.has('l')?1:0)-(keys.has('j')?1:0),sy2=modalOpen()?0:p2y+(keys.has('k')?1:0)-(keys.has('i')?1:0);
     if(modalOpen()||(walk.crossing&&(sx2||sy2)))walk.cancel();
+    const canPlay=tour.active&&!follower.rejoining&&seasons.covered&&!reducedMotion&&townZoom===null;
+    tour.walk.setSnowballFight(snowballs.wander(dt,canPlay?tour.walk:null));
     route.step(len?dx/len*strength:0,len?dy/len*strength:0,dt,takeBus);
     if(ride){requestAnimationFrame(frame);return;}
     const axisY=(world.placeAt(world.player2Area)||world.themed)&&Math.abs(sx2)===Math.abs(sy2)?sy2:sy2/SQ;

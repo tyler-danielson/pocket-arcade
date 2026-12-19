@@ -17,7 +17,7 @@
     return {p,player,cooldown:0,hit:0,wind:0,follow:0,joined:0,score:0,
       cover:null,opened:false,check:0,rejoining:false,bend:null,duck:0};
   }
-  function create({paths,world,tools,town,visible,g,project,getScale}){
+  function create({paths,world,tools,town,visible,g,project,getScale,random=Math.random}){
     const players=[fighter(world.player,0),fighter(world.player2,1)];
     const pairs=courts.map(([index,a,b])=>{
       const route=paths[index],[x,y,u,v]=route,length=hypot(u-x,v-y);
@@ -32,7 +32,10 @@
     const people=new Map([...players,...pairs.flatMap(c=>c.team)].map(f=>[f.p,f]));
     const shots=[],bursts=[];
     let enabled=false;
+    let outing=null,passed=null,cooldown=0,lead=0;
     function reset(){
+      endBreak();
+      passed=null;
       for(const c of pairs)Object.assign(c,{clock:-1.6,next:.15,turn:0,reply:0,active:false});
       for(const f of people.values())Object.assign(f,fighter(f.p,f.player),{target:null,match:null});
       shots.length=bursts.length=0;
@@ -80,10 +83,10 @@
       const d=distance(f.p,target.p);
       if(d<.45||d>9||(target.player>=0&&!target.joined))return;
       if(f.cover&&!clearThrow(f.p,target.p,f.cover.m))return;
-      if(f.player<0)f.opened=true;
+      if(f.player<0||outing)f.opened=true;
       // Lock the landing point at release. Running sideways can dodge the shot.
       // Keep even a long throw below a finished snowman's hat.
-      shots.push({...arc(f.p,target.p,d),from:f,target,age:0});
+      shots.push({...arc(f.p,target.p,d),from:f,target,age:0,automatic:f.player>=0&&!!outing});
     }
     // The fighters preview the same arc and solid layers as live throws.
     function obstruction(b,start=0,end=1,only=null){
@@ -129,9 +132,9 @@
       if(!hit&&ball.age<ball.duration+.12)return false;
       if(hit){
         target.hit=.35;target.push=x-y>=ball.x-ball.y?1:-1;
-        if(from.player>=0)from.score++;
+        if(from.player>=0&&!ball.automatic)from.score++;
       }
-      bursts.push({x,y,z:hit?1.04:.13,age:0,point:hit?from.player:-1});
+      bursts.push({x,y,z:hit?1.04:.13,age:0,point:hit&&!ball.automatic?from.player:-1});
       return true;
     }
     function shields(m,p,q){
@@ -184,7 +187,8 @@
     function findCover(f,rival,target){
       let best,limit=3.45;
       for(const m of tools.snowmen){
-        if(m.stage!==3||m===rival.cover?.m||distance(f.p,m)>3.4)continue;
+        if(m.stage!==3||distance(f.p,m)>3.4||
+          players.some(p=>p!==f&&p.cover?.m===m)||f.player<0&&m===rival.cover?.m)continue;
         const q=target.p,d=distance(q,m);
         if(d<.8||d>7)continue;
         // Stand on the far side relative to the thrower. Allow a small
@@ -194,6 +198,7 @@
           const hide={x:m.x+.96*cos(angle+offset),y:m.y+.96*sin(angle+offset)};
           const gap=distance(f.p,hide);
           if(gap>=limit||!shields(m,hide,q))continue;
+          if(f.player>=0&&[...players,...f.match.team].some(other=>other!==f&&distance(hide,other.p)<.72))continue;
           const via=approach(f.p,hide);
           if(!via||!firingSpot(hide,m,target))continue;
           best={m,hide,via,rest:0,peek:null,throwAt:null,prefer:1,revision:world.snowRevision};
@@ -204,6 +209,7 @@
       return best;
     }
     function opponent(c,rival,f){
+      if(f.player>=0)return f.cover?.opponent||rival;
       const guests=players.filter(p=>p.match===c&&p.joined&&reachable(p.p,f.p,distance(f.p,p.p)));
       return guests.length?guests[c.reply%guests.length]:rival;
     }
@@ -222,6 +228,15 @@
         f.rejoining=next!==pos;
       }
     }
+    function chooseCover(c,f,rival){
+      if(f.player<0)return findCover(f,rival,opponent(c,rival,f));
+      // The other end of the volley may have a better angle for cover.
+      for(const target of [rival,c.team.find(t=>t!==rival)]){
+        const plan=findCover(f,rival,target);
+        if(plan)return {...plan,opponent:target};
+      }
+      return null;
+    }
     function useCover(c,f,rival,dt){
       f.check=max(0,f.check-dt);
       if(!c.active)f.opened=false;
@@ -229,7 +244,7 @@
       // Open with a regular volley, then look for shelter between throws.
       if(!f.cover&&f.opened&&!f.rejoining&&!f.wind&&!f.follow&&!f.check&&tools.snowmen.length){
         f.check=.45;
-        f.cover=findCover(f,rival,opponent(c,rival,f));
+        f.cover=chooseCover(c,f,rival);
       }
       const plan=f.cover;
       if(!plan)return false;
@@ -262,12 +277,105 @@
       if(!f.check){
         f.check=.45;
         if(!shields(plan.m,p,q)){
-          const next=findCover(f,rival,target);
+          const next=chooseCover(c,f,rival);
           if(next)f.cover=next;
           else leaveCover(f);
         }
       }
       return true;
+    }
+    function prepareThrow(f,target,wind){
+      const plan=f.cover;
+      if(!plan)aim(f,target,wind);
+      else{
+        if(plan.rest<.38||plan.peek)return false;
+        plan.peek=firingSpot(plan.hide,plan.m,target,plan.prefer);
+        plan.prefer*=-1;
+        if(plan.peek)plan.throwAt=target;
+        else leaveCover(f);
+      }
+      return true;
+    }
+    // One decision per pass, not one roll per frame. The tour keeps its
+    // request and bus stops while the pair borrow the fighters' footwork.
+    function endBreak(){
+      if(!outing)return;
+      for(const f of players){
+        f.p.moving=false;
+        Object.assign(f,fighter(f.p,f.player),{score:f.score,match:null,target:null});
+      }
+      outing=null;
+    }
+    function stance(c,f,other){
+      // Enter from the side of the volley. Avoid standing on a thrower
+      // or on the other player's spot when the tour comes to a stop.
+      const p=f.p;
+      const clear=q=>distance(q,other)>1&&c.team.every(t=>distance(q,t.p)>1.3);
+      if(clear(p))return null;
+      for(const side of [1.25,-1.25,.92,-.92,0]){
+        for(const along of [0,.8,-.8,1.4,-1.4]){
+          const q={x:p.x-c.dy*side+c.dx*along,y:p.y+c.dx*side+c.dy*along};
+          if(clear(q)&&walkable(p,q))return q;
+        }
+      }
+      return null;
+    }
+    function joinFight(route){
+      for(const c of pairs){
+        const center=c.at((c.team[0].start+c.team[1].start)/2);
+        if(distance(world.player,center)>6){if(passed===c)passed=null;continue;}
+        if(passed===c||!c.active||distance(world.player,center)>1.3||
+          distance(world.player2,center)>4.25)continue;
+        if(!players.every(f=>c.team.some(t=>reachable(f.p,t.p,distance(f.p,t.p)))))continue;
+        passed=c;
+        if(random()>=.5)return;
+        const first=stance(c,players[0],world.player2);
+        const second=stance(c,players[1],first||world.player);
+        outing={order:route.request,match:c,age:0,next:lead?[1.1,.3]:[.3,1.1],spots:[first,second],
+          group:[...world.visitors,...c.team.map(t=>t.p)]};
+        lead=1-lead;
+        for(const f of players){f.match=c;f.joined=12;}
+        cooldown=70;
+        return;
+      }
+    }
+    function wander(dt,route){
+      cooldown=max(0,cooldown-dt);
+      if(!enabled||!route?.wander||!route.walking||route.crossing||route.waited||
+        route.waypoint?.arrival||world.area!=='street'||!world.together||!players.every(eligible)||
+        (outing&&(outing.order!==route.request||!outing.match.active))){
+        endBreak();
+        return null;
+      }
+      if(!outing){
+        if(cooldown||!dt||distance(world.player,world.player2)>2.65||
+          players.some(f=>f.joined||world.nearbyDoor(f.p)||!walkable(f.p,f.p))||
+          (route.waypoint?.shelter&&distance(world.player,route.waypoint.point)<3))return null;
+        joinFight(route);
+        if(!outing)return null;
+      }
+      outing.age+=dt;
+      if(outing.age>=10.5){endBreak();return null;}
+      const {match:c,next,age,spots}=outing;
+      for(const f of players){
+        const i=f.player,[a,b]=c.team;
+        if(spots[i]){
+          if(walkable(f.p,spots[i])&&!move(f.p,spots[i],dt,2.1))continue;
+          spots[i]=null;
+        }
+        const da=distance(f.p,a.p),db=distance(f.p,b.p);
+        const rival=reachable(f.p,a.p,da)&&(da<=db||!reachable(f.p,b.p,db))?a:b;
+        if(!useCover(c,f,rival,dt)){
+          f.rejoining=false;
+          f.p.moving=false;
+          f.p.facing=facing(rival.p.x-f.p.x,rival.p.y-f.p.y);
+        }
+        if(age<next[i]||age>8.7||f.wind||f.follow)continue;
+        const target=f.cover?.opponent||rival;
+        if(!f.cover&&!reachable(f.p,target.p,distance(f.p,target.p)))continue;
+        if(prepareThrow(f,target,.28))next[i]=age+2.6;
+      }
+      return outing.group;
     }
     function stroll(c,dt){
       const watching=c.team.some(f=>visible(f.p.x,f.p.y));
@@ -298,14 +406,7 @@
       }
       if(!c.active||c.clock<c.next||c.clock>15.2&&!playing)return;
       const i=c.turn%2,f=c.team[i],target=opponent(c,c.team[1-i],f);
-      if(f.cover){
-        const plan=f.cover;
-        if(plan.rest<.38)return;
-        plan.peek=firingSpot(plan.hide,plan.m,target,plan.prefer);
-        plan.prefer*=-1;
-        if(plan.peek)plan.throwAt=target;
-        else leaveCover(f);
-      }else aim(f,target,.44);
+      if(!prepareThrow(f,target,.44))return;
       c.turn++;
       if(target.player>=0)c.reply++;
       c.next=c.clock+1.42+(i?.24:0);
@@ -413,7 +514,7 @@
       const [a,b]=players;
       return a.joined||b.joined?'Throw snowball · P1 '+a.score+'  /  P2 '+b.score:'Snowball fight · P1 B  /  P2 O';
     }
-    return {tick,reset,toss,pose,windup,actors,hint,players,pairs,shots,bursts};
+    return {tick,reset,toss,wander,pose,windup,actors,hint,players,pairs,shots,bursts};
   }
   const api={create};
   if(typeof module==='object'&&module.exports)module.exports=api;

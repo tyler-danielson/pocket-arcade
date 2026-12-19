@@ -7,7 +7,7 @@ const {paths,street}=require('./isometric-attract.js');
 const shovel=require('./isometric-shovel.js');
 const {create}=require('./isometric-snowballs.js');
 
-function scene(visible=()=>true){
+function scene(visible=()=>true,random=Math.random){
   const world=new World({systems:[],games:[]});
   world.area='street';
   Object.assign(world.player,{x:8.1,y:4.05});
@@ -15,7 +15,7 @@ function scene(visible=()=>true){
   Object.assign(world.player2,{x:7.12,y:4.34});
   const tools=shovel.create({world,puff(){}});
   tools.update(true,false);
-  const game=create({world,tools,town,paths,visible});
+  const game=create({world,tools,town,paths,visible,random});
   const advance=frames=>{for(let i=0;i<frames;i++)game.tick(1/60,true);};
   return {world,tools,game,advance};
 }
@@ -295,4 +295,107 @@ test('walkers use the curbside build and finish a turn back to the sidewalk afte
     assert.ok(sheltered&&threw);
     assert.ok(team.every(f=>!f.cover&&!f.rejoining));
   }
+});
+
+const {CabinetTour,CabinetWalk,Follower}=require('./isometric-follow.js');
+const traffic=require('./isometric-traffic.js'),signals=require('./isometric-signals.js');
+function wanderScene(random=()=>0,kiosk=false){
+  const s=scene(()=>true,random),{game,world:w,tools}=s;
+  const roads=traffic.mainLines(),grid=signals.sideStreets();
+  tools.streets=traffic.streets(roads,grid,town.village,town.sidewalk,new Map());
+  const tour=new CabinetTour(w),route=kiosk?new CabinetWalk(w):tour.walk,follower=new Follower(w);
+  route.streets=tools.streets;
+  Object.assign(w.player,{x:1.75,y:2.3});Object.assign(w.player2,{x:.5,y:2.3});
+  route.accept({id:'home',location:'home',mode:'walk'},[{point:{x:12,y:2.3},pause:.5,name:'Pizza'}]);
+  function frame(dt=1/30){
+    tour.walk.setSnowballFight(game.wander(dt,follower.rejoining?null:route));
+    route.step(0,0,dt);
+    follower.step(0,0,dt,{route,wander:!kiosk});
+    game.tick(dt,w.area==='street');
+  }
+  return {...s,tour,route,follower,frame};
+}
+
+test('Wander pauses for both players to throw from cover, then finishes the original trip',()=>{
+  for(const fps of [10,30,60]){
+    const {route,world:w,tools,game,frame}=wanderScene();
+    tools.snowmen.push({x:6.5,y:2.3,stage:3},{x:9,y:4.15,stage:3});
+    w.snowRevision++;
+    const order=route.request,stop=route.waypoint;
+    const tucked=new Set(),throws=new Set(),replies=new Set();
+    game.players[0].score=4;
+    let frames=0,resumed=false;
+    for(let i=0;i<35*fps&&route.walking;i++){
+      const before=w.visitors.map(p=>({...p}));
+      frame(1/fps);
+      assert.equal(route.request,order);
+      if(!route.snowballFight){
+        if(frames&&w.area==='street'){
+          resumed=true;
+          assert.ok(game.players.every(f=>!f.joined&&!f.cover&&!f.duck));
+        }
+        continue;
+      }
+      frames++;
+      const map=route.mapRoute(w.streetChart);
+      assert.equal(map.phase,'pause');
+      assert.equal(map.via,'Pizza');
+      assert.equal(route.waypoint,stop);
+      assert.equal(game.players[0].score,4);
+      assert.equal(game.players[1].score,0);
+      for(const {p,player,duck} of game.players){
+        assert.ok(Math.hypot(p.x-before[player].x,p.y-before[player].y)<2.7/fps);
+        assert.ok(w.canOccupy(p.x,p.y)&&town.sidewalk(p.x,p.y));
+        if(duck===1)tucked.add(player);
+      }
+      for(const b of game.shots){
+        if(b.automatic&&b.from.cover)throws.add(b.from.player);
+        if(b.target.player>=0)replies.add(b.target.player);
+      }
+    }
+    for(const seen of [tucked,throws,replies])assert.deepEqual(seen,new Set([0,1]));
+    assert.ok(Math.abs(frames/fps-10.5)<.11&&resumed);
+    assert.equal(order.status,'arrived');
+    assert.equal(w.area,'home');
+  }
+});
+
+test('Wander makes one decision per encounter and Walk To never joins',()=>{
+  for(const kiosk of [false,true]){
+    let rolls=0;
+    const {route,frame,game}=wanderScene(()=>{rolls++;return .9;},kiosk);
+    for(let i=0;i<500&&route.walking;i++){
+      frame();
+      assert.ok(!route.snowballFight&&game.players.every(f=>!f.joined));
+    }
+    assert.equal(rolls,kiosk?0:1);
+    assert.equal(route.request.status,'arrived');
+  }
+});
+
+test('a crossing, transit wait or shovel keeps the pair out of play and takeover ends it immediately',()=>{
+  const {tour,route,world:w,game,tools,advance}=wanderScene();
+  const dt=1/30;
+  const [x,y]=shovel.sites[0];
+  Object.assign(w.player,{x,y});
+  assert.ok(tools.toggle());
+  Object.assign(w.player,{x:8.05,y:2.3});Object.assign(w.player2,{x:7.1,y:2.3});
+  advance(130);
+  assert.equal(game.wander(dt,route),null);
+  tools.toggle();
+  route.crossing={waiting:true};
+  assert.equal(game.wander(dt,route),null);
+  route.crossing=null;
+  route.waited=.4;
+  assert.equal(game.wander(dt,route),null);
+  route.waited=0;
+  route.setSnowballFight(game.wander(dt,route));
+  assert.ok(route.snowballFight);
+  for(let i=0;i<12;i++){game.wander(dt,route);game.tick(dt,true);}
+  const before=w.visitors.map(p=>[p.x,p.y]);
+  tour.interrupt(1000);
+  assert.equal(game.wander(dt,null),null);
+  assert.ok(!route.snowballFight&&game.players.every(f=>!f.joined&&!f.wind&&!f.cover));
+  assert.deepEqual(w.visitors.map(p=>[p.x,p.y]),before);
+  assert.ok(game.toss(0),'manual throws available');
 });

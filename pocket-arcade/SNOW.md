@@ -37,6 +37,8 @@ For cover, keep a finished snowman between you and the thrower. It stops direct 
 
 Watch the fighters near the pizza shop after a neighbor finishes a snowman. After their opening throws, fighters look for cover with room to step out on the sidewalk. They tuck in, step out to throw, then duck back. Try moving to one side to make them change position, or time your shot for the moment they step out.
 
+In Wander, both players have a 50% chance to join together when they pass an active fight with empty hands on the same sidewalk. They play for about ten seconds, using nearby finished snowmen for cover when there’s space. They then resume their route and wait about a minute before joining another fight. These throws leave your scores alone. Move either stick to take over immediately. Walk To trips, street crossings and bus waits continue uninterrupted.
+
 ## Walking and driving through banks
 
 Approach a bank from the far side. Its crest hides the lower part of the character until they step through. Both players and passing pedestrians press a narrow path into raised snow. A car or bus makes a wider opening with deeper grooves under its tires. Loose powder collects at the edges, and falling snow gradually covers the path again.
