@@ -67,6 +67,11 @@
   const neighborhood=ArcadeNeighborhood.create({ctx,world,day,project,getScale:()=>BASE*camera.zoom,systemFor,images,drawPlayer,shadow,
     load:src=>imageLoad(src).then(()=>{paintedState='';})});
   const seasons=neighborhood.town.seasons,shovels=seasons.tools;
+  let winterWalks=null;
+  function nearView(x,y){
+    const [u,v]=project(x,y);
+    return isVisible(u,v,0,0);
+  }
   function useShovel(i){
     if(world.area!=='street'||townZoom!==null||tour.active||ride||modalOpen()||!shovels.toggle(i))return false;
     paintedState=lastCardState='';
@@ -238,7 +243,12 @@
     if(!tour.active&&!passerby){
       ctx.beginPath();ctx.ellipse(p[0],p[1],s*.34,s*.2,0,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.stroke();
     }
+    if(pl.work?.lean){
+      ctx.save();ctx.translate(...p);ctx.rotate(pl.work.lean);ctx.translate(-p[0],-p[1]);
+    }
     paintSprite(pl,p,s,second,passerby);
+    if(pl.work?.lean)ctx.restore();
+    if(pl.work)shovels.drawWork(pl);
     if(world.area==='street')shovels.boots(pl,p[0],p[1],s);
     if(passerby)ctx.restore();
     if(!passerby&&!tour.active&&camera.zoom>.42){ctx.textAlign='center';ctx.font='700 10px "DM Sans",sans-serif';ctx.strokeStyle='#10202d';ctx.lineWidth=3;ctx.strokeText(second?'P2':'P1',p[0],p[1]+14*camera.zoom);ctx.fillStyle=color;ctx.fillText(second?'P2':'P1',p[0],p[1]+14*camera.zoom);}
@@ -292,6 +302,10 @@
           const {path,index}=block.stroll,item=ArcadeAttract.pedestrian(path,index,time);
           actors.push({item,draw:()=>drawPlayer(item,index%2===1,true)});
         });
+        if(seasons.covered&&camera.zoom*BASE>=12){
+          winterWalks??=ArcadeAttract.winterWalks(shovels,ArcadeTown);
+          winterWalks(actors,time,nearView);
+        }
       });
       return;
     }
@@ -898,6 +912,7 @@
     const p2=world.player2,point2=project(p2.x,p2.y,world.heightAt(p2)),s2=BASE*camera.zoom;
     const secondVisible=world.together&&isVisible(point2[0]-s2*.6,point2[1]-s2*2.1,s2*1.2,s2*2.4,0);
     const animation=neighborhood.tick(dt,time,reducedMotion);
+    if(!seasons.covered)winterWalks=null;
     const enabled=live&&live.permissionsCurrent&&display.screenArtwork&&access.connected&&!reducedMotion&&!world.place&&camera.zoom>=.55;
     const reels=previews.update(enabled?world.arcadeFloor.cabinets:[],world.player,near?.id,
       c=>{const [x,y]=project(c.x,c.y,1.5);return reveal(c.roomId)>.5&&isVisible(x-90,y-100,180,200,0);},

@@ -464,6 +464,17 @@
       changes.set(tool.id,null);revision++;
       return true;
     }
+    function sweep(x0,y0,dx,dy,d){
+      const n=ceil(d/.11);
+      for(let step=1;step<=n;step++){
+        const x=x0+dx*(REACH+d*step/n),y=y0+dy*(REACH+d*step/n);
+        const volume=snow.push(x,y,dx,dy);
+        if(!still&&volume>.003&&step===n){
+          for(const s of [-1,1])puff(x-dy*s*.52,y+dx*s*.52,-dx,-dy,4,-s);
+        }
+      }
+      revision++;
+    }
     function update(covered,reduced,fallSeconds=0){
       if(!covered){if(enabled)reset();return;}
       if(snow.accumulate(fallSeconds))revision++;
@@ -477,24 +488,18 @@
         const u=p.x-a.x,v=p.y-a.y,d=hypot(u,v);
         if(!p.moving||d>.85){a.x=p.x;a.y=p.y;continue;}
         if(d<.063)continue;
-        const dx=u/d,dy=v/d,n=ceil(d/.11);
-        for(let step=1;step<=n;step++){
-          const x=a.x+dx*(REACH+d*step/n),y=a.y+dy*(REACH+d*step/n);
-          const volume=snow.push(x,y,dx,dy);
-          if(!still&&volume>.003&&step===n){
-            for(const s of [-1,1])puff(x-dy*s*.52,y+dx*s*.52,-dx,-dy,4,-s);
-          }
-        }
-        Object.assign(a,{x:p.x,y:p.y,dx,dy});revision++;
+        const dx=u/d,dy=v/d;
+        sweep(a.x,a.y,dx,dy,d);
+        Object.assign(a,{x:p.x,y:p.y,dx,dy});
       }
     }
 
     // Project the D-grip, ferrule, metal lip and ribs with the blade so they
     // turn with each player. Red stands out against both ice and shaded snow.
-    function draw(x,y,held,dx,dy){
+    function draw(x,y,held,dx,dy,work){
       const s=getScale();
       g.save();g.lineJoin=g.lineCap='round';
-      const point=(f,w,h)=>project(x+dx*f-dy*w,y+dy*f+dx*w,h);
+      const point=(f,w,h)=>project(x+dx*f-dy*w,y+dy*f+dx*w,h+(work?.lift||0)*max(0,1+f/.72));
       function poly(color,...pts){
         g.beginPath();g.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)g.lineTo(...pts[j]);
         g.closePath();g.fillStyle=color;g.fill();
@@ -506,7 +511,7 @@
       const span=held?HALF:.386,grip=held?-.72:-.19,z=held?.99:1.54;
       const w=held?.19:0;
       const foot=point(-.13,0,.17),hand=point(grip,w,z-.24);
-      const [u,v]=point(0,0,0);
+      const [u,v]=project(x,y,0);
       g.beginPath();g.ellipse(u,v,s*span*.95,.105*s,0,0,Math.PI*2);
       g.fillStyle='#1d396278';g.fill();
       if(!held){
@@ -520,31 +525,46 @@
       line(.068,'#ffb347',foot,hand);
       line(.021,'#ffeba0',[foot[0]-s*.021,foot[1]],[hand[0]-s*.021,hand[1]]);
       line(.084,'#1d314f',arms[0],hand,arms[1],arms[0]);
-      line(.049,'#fa5031',arms[0],hand,arms[1],arms[0]);
+      line(.049,work?'#14aaa8':'#fa5031',arms[0],hand,arms[1],arms[0]);
       line(.018,'#ffe4ae',...arms);
       const p=point(.065,-span,.025),q=point(.065,span,.025);
       const m=point(-.075,-span*.94,.46),n=point(-.075,span*.94,.46);
-      poly('#a41e30',p,q,n,m);
-      line(.046,'#53243b',p,q,n,m,p);
+      poly(work?'#13697a':'#a41e30',p,q,n,m);
+      line(.046,work?'#102f52':'#53243b',p,q,n,m,p);
       const enamel=g.createLinearGradient(m[0],m[1],p[0],p[1]);
-      enamel.addColorStop(0,'#ff9950');enamel.addColorStop(.32,'#ff5423');
-      enamel.addColorStop(.82,'#d52a17');enamel.addColorStop(1,'#982044');
+      enamel.addColorStop(0,work?'#69fff2':'#ff9950');enamel.addColorStop(.32,work?'#18c2c0':'#ff5423');
+      enamel.addColorStop(.82,work?'#027297':'#d52a17');enamel.addColorStop(1,work?'#144665':'#982044');
       poly(enamel,point(.043,-span*.975,.067),point(.043,span*.975,.067),n,m);
-      line(.032,'#ffa047',m,n);
+      line(.032,work?'#9cfff6':'#ffa047',m,n);
       for(const t of [-.68,-.34,0,.34,.68]){
-        line(.033,'#ac211e',point(.043,span*t,.09),point(-.052,span*t*.94,.411));
-        line(.014,'#ff9663',point(.043,span*t-.014,.09),point(-.052,span*t*.94-.014,.411));
+        line(.033,work?'#0a5375':'#ac211e',point(.043,span*t,.09),point(-.052,span*t*.94,.411));
+        line(.014,work?'#55ede6':'#ff9663',point(.043,span*t-.014,.09),point(-.052,span*t*.94-.014,.411));
       }
       line(.058,'#324260',p,q);line(.029,'#cdf5ff',p,q);
       line(.114,'#36506e',point(-.13,0,.31),point(-.18,0,.49));
       line(.047,'#96b3ca',point(-.13,0,.31),point(-.18,0,.49));
       g.restore();
     }
+    function drawWork(p){
+      const {work}=p,{dx,dy}=work;
+      if(work.kind==='shovel'){
+        draw(p.x+dx*REACH,p.y+dy*REACH,true,dx,dy,work);
+        return;
+      }
+      const {progress:t,stage}=work;
+      const f=t*t*(3-2*t),reach=.43+.72*f,h=.27+[.16,.81,1.39][stage]*f+.49*sin(t*Math.PI);
+      const [u,v]=project(p.x+dx*reach,p.y+dy*reach,h);
+      const r=getScale()*(.31-stage*.044)*min(1,.3+t*2.5);
+      const shade=g.createRadialGradient(u-r*.3,v-r*.54,0,u,v,r);
+      shade.addColorStop(0,'white');shade.addColorStop(.56,'#ebfaff');shade.addColorStop(1,'#88b5de');
+      g.beginPath();g.arc(u,v,r,0,2*Math.PI);g.fillStyle=shade;g.fill();
+      g.lineWidth=max(1,r*.06);g.strokeStyle='#567baf';g.stroke();
+    }
     const snowmen=[];
     const costs=[.45,.263,.127];
     function unfinished(p){
       let best=null,r=2.05;
-      for(const m of snowmen)if(m.stage<3){
+      for(const m of snowmen)if(!m.neighbor&&m.stage<3){
         const d=hypot(m.x-p.x,m.y-p.y);
         if(d<r){r=d;best=m;}
       }
@@ -570,15 +590,43 @@
         }
         if(!m)return 'Find an open spot in the snow';
       }
-      if(!snow.pack(m.x,m.y,costs[m.stage]))return 'Push more snow here with your shovel';
+      if(!placeLayer(m))return 'Push more snow here with your shovel';
+      return ['Snowman base packed','Twig arms in place','Snowman complete!'][m.stage-1];
+    }
+    function placeLayer(m){
+      // Reserve all three scoops for a neighbor when starting the base.
+      // A player or plow may clear the rest before the head goes on.
+      const cost=m.neighbor?(m.stage?0:costs[0]+costs[1]+costs[2]):costs[m.stage];
+      if(cost&&!snow.pack(m.x,m.y,cost))return false;
       if(!m.stage){
-        if(snowmen.length>=32)snowmen.shift();
+        if(snowmen.length>=32){
+          const oldest=snowmen.findIndex(o=>o.neighbor);
+          snowmen.splice(max(0,oldest),1);
+        }
         snowmen.push(m);
       }
       m.stage++;
       if(!still)puff(m.x+.56,m.y,0,1,14,0);
       revision++;
-      return ['Snowman base packed','Twig arms in place','Snowman complete!'][m.stage-1];
+      return true;
+    }
+    function neighborSite({x,y}){
+      if(!outside||still||!allowed(x,y)||!world.canOccupy(x,y,.62,'street')||
+        world.nearbyDoor?.({x,y})||world.visitors.some(p=>hypot(x-p.x,y-p.y)<1.1))return null;
+      let clear=true;
+      candidates(s=>{if(hypot(x-s.x,y-s.y)<1.25)clear=false;});
+      if(!clear)return null;
+      const existing=snowmen.find(o=>hypot(x-o.x,y-o.y)<2);
+      if(existing)return existing.neighbor&&existing.x===x&&existing.y===y&&existing.stage<3?existing:null;
+      if(snowmen.length>=32||snowmen.filter(o=>o.neighbor).length>=10)return null;
+      return {x,y,stage:0,neighbor:true};
+    }
+    function neighborLayer(m){
+      // Check again at placement in case a player built here during the animation.
+      if(!outside||still||!m.neighbor||m.stage>=3)return false;
+      if(m.stage===0&&neighborSite(m)?.stage!==0)return false;
+      if(m.stage>0&&!snowmen.includes(m))return false;
+      return placeLayer(m);
     }
     function drawSnowman(m,image){
       const s=getScale()*.78,[u,v]=project(m.x,m.y);
@@ -627,7 +675,8 @@
       }
       g.restore();
     }
-    return {snow,snowmen,build,buildHint,nearby,actors,toggle,reset,update,boots,held:i=>!!carried[i],get revision(){return revision;}};
+    return {snow,snowmen,build,buildHint,nearby,actors,toggle,reset,update,boots,
+      sweep,neighborSite,neighborLayer,drawWork,held:i=>!!carried[i],get revision(){return revision;}};
   }
   const api={create,terrain,sites,BASE};
   if(typeof module==='object'&&module.exports)module.exports=api;

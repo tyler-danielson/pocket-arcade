@@ -18,6 +18,12 @@ Walk into an existing mound to shift it. Try turning across the end of a path to
 
 For the local HTML demo, append `?season=winter&weather=snow` to the page address. In winter, clear skies leave snow on the ground. Rain or a change to a snow-free season clears the tools and snow. The reduced-motion setting keeps shoveling available while suppressing flying powder, falling flakes and decorative tracks.
 
+## Watch the neighbors
+
+On a snowy day, follow the sidewalk from the arcade toward the console house. Look for a neighbor with a teal shovel near the pizza shop. Some walkers pause to clear the sidewalk, pack a snowman in three stages and continue on their way. Fresh snowfall can bring them back to clear the same stretch. The red shovels are always for players.
+
+Neighbors leave your builds alone. They can use up to 10 of the 32 snowman spots. If you fill the town, your next build replaces a neighbor's snowman first. Reduced motion turns off the ambient walkers.
+
 ## Walking and driving through banks
 
 Approach a bank from the far side. Its crest hides the lower part of the character until they step through. Both players and passing pedestrians press a narrow path into raised snow. A car or bus makes a wider opening with deeper grooves under its tires. Loose powder collects at the edges, and falling snow gradually covers the path again.

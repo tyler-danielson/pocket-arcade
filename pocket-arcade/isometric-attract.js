@@ -14,13 +14,115 @@
     [-2.71,70,-2.71,88],[6.33,73,6.33,79],[17,74,17,86],
     [-7,111,7,111]
   ];
+  const pace=index=>1.1+(index%4)*.16;
+  const walkClock=(index,time)=>time+index*7.73;
   function pedestrian(route,index,time){
+    return walkAt(route,index,walkClock(index,time));
+  }
+  function walkAt(route,index,clock){
     const [x,y,u,v]=route,dist=Math.hypot(u-x,v-y);
-    const speed=1.1+(index%4)*.16,walk=dist/speed,leg=walk+1.7;
-    const t=(time+index*7.73)%(leg*2),back=t>=leg,along=Math.min(1,(t%leg)/walk);
+    const walk=dist/pace(index),leg=walk+1.7;
+    const t=clock%(leg*2),back=t>=leg,along=Math.min(1,(t%leg)/walk);
     const f=back?1-along:along;
     return {x:x+(u-x)*f,y:y+(v-y)*f,moving:along<1,trailKey:route,
       facing:x===u?(back?'ne':'sw'):(back?'nw':'se'),index};
+  }
+  // Distance along the outward walk and the side of the path facing the verge.
+  // Signal-controlled walkers never enter this list.
+  const stops=new Map([[paths[0],[20,1]],[paths[1],[16,1]],[paths[3],[9,1]],
+    [paths[12],[7,-1]],[paths[14],[8,-1]],[paths[16],[10,-1]],[paths[18],[6,-1]]]);
+  function winterWalks(tools,town){
+    const walkers=new WeakMap();
+    // Seconds on each outward leg pause during the three shovel strokes and assembly.
+    const run=2.4,stroke=1.15,ready=.65,turn=ready+3*stroke,stack=turn+.6,layerTime=1.45;
+    function plan(route,index,end,side){
+      const [x,y,u,v]=route,length=Math.hypot(u-x,v-y),dx=(u-x)/length,dy=(v-y)/length;
+      const nx=-dy*side,ny=dx*side;
+      const site={x:x+dx*end+nx*1.15,y:y+dy*end+ny*1.15};
+      if(!town.sidewalk(site.x,site.y)||town.village.nearby(site))return null;
+      const speed=pace(index),start=(end-run)/speed;
+      const lead=route===paths[1]?.9:route===paths[0]?4:1+index%4;
+      return {dx,dy,nx,ny,site,speed,start,cycle:2*(length/speed+1.7),
+        clock:Math.max(0,start-lead),last:null,job:null};
+    }
+    function work(w,p,dt){
+      const {dx,dy,nx,ny,site,job}=w;
+      job.elapsed+=dt;
+      const t=job.elapsed;
+      const strokeTime=Math.max(0,(t-ready)/stroke),i=Math.min(2,Math.floor(strokeTime));
+      const phase=Math.min(1,strokeTime-i),a=Math.min(1,phase/.76);
+      const distance=run*(i+a*a*(3-2*a))/3;
+      // Sample blade travel in world space, including at low frame rates.
+      if(distance-job.cut>=.08||distance>job.cut&&a===1){
+        tools.sweep(p.x+dx*job.cut,p.y+dy*job.cut,dx,dy,distance-job.cut);
+        job.cut=distance;
+      }
+      p.x+=dx*distance;p.y+=dy*distance;
+      p.moving=t>ready&&t<turn&&phase<.76;
+      if(t<stack){
+        const arc=Math.max(0,(t-turn)/(stack-turn))*Math.PI/2;
+        const c=Math.cos(arc),s=Math.sin(arc);
+        const lift=phase>.76?Math.sin((phase-.76)*Math.PI/.24):0;
+        p.work={kind:'shovel',dx:c*dx+s*nx,dy:c*dy+s*ny,
+          lift:.28*(t<ready?1-t/ready:t<turn?lift:s),
+          lean:p.moving?.16*Math.sin(a*Math.PI):0};
+        return;
+      }
+      p.facing=nx>0?'se':nx<0?'nw':ny>0?'sw':'ne';
+      job.snowman??=tools.neighborSite(site);
+      const m=job.snowman;
+      if(!m)return finish();
+      const progress=(t-stack)/layerTime-job.layers;
+      if(m.stage===3){
+        if(progress*layerTime>1.1)finish();
+      }else if(progress>=1){
+        if(!tools.neighborLayer(m))return finish();
+        job.layers++;
+      }else{
+        p.work={kind:'pack',dx:nx,dy:ny,stage:m.stage,progress,lean:(nx-ny)*.2*(1-progress)};
+      }
+      function finish(){
+        w.job=null;
+        w.clock+=run/w.speed;
+      }
+    }
+    return function update(actors,time,visible){
+      for(const {item:p} of actors){
+        const route=p?.trailKey;
+        if(!Array.isArray(route))continue;
+        if(!walkers.has(route)){
+          let stop=stops.get(route);
+          if(!stop&&p.index%3===0&&!paths.includes(route)&&
+            town.village.at(route[0],route[1])?.stroll?.path===route)stop=[7,1];
+          walkers.set(route,stop?plan(route,p.index,...stop):null);
+        }
+        const w=walkers.get(route);
+        if(!w)continue;
+        // If the walker comes into view before the work site, preserve their
+        // existing phase so approaching the corner won't move them abruptly.
+        if(w.last===null&&!visible(w.site.x,w.site.y)){
+          if(!visible(p.x,p.y))continue;
+          w.clock=walkClock(p.index,time)%w.cycle;
+        }
+        const dt=w.last===null?0:Math.min(.1,Math.max(0,time-w.last));
+        w.last=time;
+        if(!w.job){
+          const next=w.clock+dt;
+          if(w.clock<=w.start&&next>=w.start&&visible(w.site.x,w.site.y)){
+            const [x,y]=route;
+            const powder=offset=>{
+              const d=w.start*w.speed+offset;
+              return tools.snow.at(x+d*w.dx,y+d*w.dy)>.08;
+            };
+            if(powder(.9)||powder(1.7)||powder(2.5))
+              w.job={elapsed:0,cut:0,layers:0};
+          }
+          w.clock=w.job?w.start:next%w.cycle;
+        }
+        Object.assign(p,walkAt(route,p.index,w.clock));
+        if(w.job)work(w,p,dt);
+      }
+    };
   }
   const outfits=new Map();
   const colors=[[.24,.9,.84],[1,.43,.35],[.38,.65,1],[.4,.88,.46],[.98,.42,.5],[.35,.8,1]];
@@ -104,7 +206,7 @@
     }
     return {update};
   }
-  const api={create,street,paths,pedestrian,shot,outfit};
+  const api={create,street,winterWalks,paths,pedestrian,shot,outfit};
   root.ArcadeAttract=api;
   if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);
