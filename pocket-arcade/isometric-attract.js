@@ -187,7 +187,7 @@
       const leg=street&&tour.walk.waited>0?tour.walk.waypoint:null;
       const transit=leg?.title;
       const name=featured?(featured.shortName||featured.name):
-        transit?(leg.arrival?'Arrived in ':'Bus to ')+transit:place;
+        transit?(leg.arrival?'Arrived in ':'Waiting for the bus to ')+transit:place;
       const category=featured?[featured.id===day.id?'Game of the day':'Now showing',systemFor(featured.systemId).name,featured.year].filter(Boolean).join('   /   '):
         transit?'Village Transit   /   '+leg.name:world.villageBlock?'Arcade Village':
         street?'Harbor Town':world.venue?'Around Harbor':world.houseFloor?'Console house':$('room-name').textContent;

@@ -379,14 +379,14 @@
       return this.area==='street'?town.village.at(this.player.x,this.player.y):null;
     }
     get streetChart(){return town.village.chart(this.villageBlock);}
-    nearbyBus(){
-      return this.area==='street'?town.village.nearby(this.player):null;
+    nearbyBus(player=this.player){
+      return this.area==='street'?town.village.nearby(player):null;
     }
     busRoutes(){
       const stop=this.nearbyBus();
       return stop?town.village.routes(stop,this.returnStop):[];
     }
-    rideBus(id){
+    rideBus(id,{wander=false}={}){
       const from=this.nearbyBus();
       const to=this.busRoutes().find(route=>route.to.id===id)?.to;
       if(!from||!to||!this.canOccupy(to.landing.x,to.landing.y))return false;
@@ -394,6 +394,9 @@
       this._arrival=null;this._nearbyId=null;
       Object.assign(this.player,to.landing,{moving:false,facing:'se'});
       this.rejoinPlayer2();
+      if(wander&&this.canOccupy(to.x,to.landing.y)){
+        Object.assign(this.player2,{x:to.x,y:to.landing.y,moving:false,facing:'se'});
+      }
       return true;
     }
     // Route long kiosk walks back through a local bus stop
@@ -403,8 +406,8 @@
       const s=town.village.closest(this.player);
       return {point:s.landing,to:'center'};
     }
-    villageTour(origin,previous,pause){
-      return town.village.tourRoute(origin,previous,pause);
+    villageTour(origin,previous,pause,line){
+      return town.village.tourRoute(origin,previous,pause,line);
     }
     villageWalkLeg(goal){
       return town.village.walkLeg(this.player,goal);

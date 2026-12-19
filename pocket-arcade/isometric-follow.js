@@ -113,14 +113,30 @@
           else if(door){
             if(world.nearbyDoor()!==door||!world.useDoor(p,{onFoot:this.wander})){this.request.status='failed';return p;}
           }else{
+            if(this.wander&&via.shelter){
+              // Don't start the wait or board until both visitors are here.
+              p.facing='sw';
+              if(!world.together||world.player2.moving||world.nearbyBus(world.player2)?.id!==via.shelter){
+                this.waited=0;
+                return world.step(0,0,dt);
+              }
+              world.player2.facing='sw';
+            }
             if(this.waited<via.pause){
               this.waited+=dt;
               p.facing=via.to?'sw':via.arrival?'se':'ne';
               return world.step(0,0,dt);
             }
-            if(via.to&&((via.from&&world.nearbyBus()?.id!==via.from)||
-                !(takeBus?takeBus(via.to):world.rideBus(via.to)))){
-              this.request.status='failed';return p;
+            if(via.to){
+              if(this.wander){
+                // Only a visible ride may move the tour between stops. When
+                // it can't run, omit the arrival pause and continue on foot.
+                if(world.nearbyBus()?.id!==via.shelter||!takeBus?.(via.to)){
+                  if(this.waypoints[1]?.arrival)this.waypoints.splice(1,1);
+                }
+              }else if(!(takeBus?takeBus(via.to):world.rideBus(via.to))){
+                this.request.status='failed';return p;
+              }
             }
             this.waypoints.shift();
             this.waited=0;
@@ -218,8 +234,8 @@
         const north=this.north;
         const district=others.filter(p=>north?p.entry.y< -5:p.entry.y>=48);
         if(district.length){
-          itinerary=world.villageTour(origin,this.previousStop,(settings.sight_ms??4500)/1000);
-          this.previousStop=itinerary.at(-1).shelter;
+          itinerary=world.villageTour(origin,this.previousStop,(settings.sight_ms??4500)/1000,north?'north':'south');
+          this.previousStop=itinerary.find(stop=>stop.shelter).shelter;
           this.north=!north;
           this.untilVillage=4+Math.floor(Math.random()*3);
           others=district;

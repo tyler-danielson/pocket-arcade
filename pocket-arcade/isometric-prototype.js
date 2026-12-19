@@ -692,7 +692,7 @@
     recenter(true);updateRoom();
   }
   function transferBus(id){
-    if(!world.rideBus(id))return false;
+    if(!world.rideBus(id,{wander:!!ride?.wander}))return false;
     busArrival();
     return true;
   }
@@ -701,12 +701,13 @@
     const from=world.nearbyBus(),route=world.busRoutes().find(r=>r.to.id===id);
     if(!from||!route||!world.canOccupy(route.to.landing.x,route.to.landing.y))return false;
     if(reducedMotion||!ArcadeBus.assets.every(src=>images.get(src))){
+      if(tour.active)return false;
       const moved=transferBus(id);
       if(manual&&moved)toast('Arrived at '+route.to.name);
       return moved;
     }
     keys.clear();drag=null;canvas.classList.remove('dragging');
-    ride=new ArcadeBus.Ride(from,route,manual);
+    ride=new ArcadeBus.Ride(from,route,manual,tour.active);
     ride.before=sceneCopy();
     $('arcade').classList.add('bus-riding');
     return true;
@@ -720,18 +721,19 @@
     if(tour.active&&[primary,secondary].some(p=>p.x||p.y||p.anyButton)){
       tour.interrupt(performance.now());ride.skip=true;
     }
-    ride.advance(dt,transferBus,ride.skip||(primary.back&&!padPressed));
+    const interrupted=ride.wander&&(!tour.active||ride.skip);
+    ride.advance(dt,transferBus,interrupted||ride.skip||(primary.back&&!padPressed));
     padPressed=primary.back||primary.action;
     if(ride.done){
       const {manual,transferred,stop}=ride;
       ride=null;paintedState='';keys.clear();
       $('arcade').classList.remove('bus-riding');
-      if(!transferred){walk.cancel();tour.stop();toast('The bus could not reach that stop.');}
+      if(!transferred&&!interrupted){walk.cancel();tour.stop();toast('The bus could not reach that stop.');}
       else if(manual)toast('Arrived at '+stop.name);
       return;
     }
-    const {fade,t}=ArcadeBus.pose(ride.elapsed);
-    if(ride.transferred&&t>ArcadeBus.STOP-.24&&!ride.after){
+    const {fade,t}=ride.scene;
+    if(ride.transferred&&t>ArcadeBus.STOP/2&&fade>0&&!ride.after){
       renderWorld();ride.after=sceneCopy();
     }
     const shot=ArcadeBus.view(ride.stop,width,height),previous={...camera};

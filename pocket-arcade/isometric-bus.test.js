@@ -62,6 +62,43 @@ test('change stops exactly once at blackout, including skip before and after tra
   assert.ok(failed.done&&!failed.transferred);
 });
 
+test('Wander waits for the second visitor and walks on if the shuttle cannot animate',()=>{
+  const origin=village.block(4,6).bus,w=at(origin);
+  const walk=new CabinetWalk(w,{wander:true}),route=w.busRoutes()[0];
+  const dest={...w.player};
+  walk.accept({id:'scenic',location:'pizza'},[
+    {point:dest,shelter:origin.id,to:route.to.id,pause:3},
+    {point:route.to.landing,arrival:true,pause:1.6}
+  ]);
+  let attempts=0;
+  const unavailable=()=>{attempts++;return false;};
+  w.rideBus=()=>assert.fail('a missing animation must never cause an instant ride');
+  w.player2.x-=6;
+  for(let i=0;i<100;i++)walk.step(0,0,.1,unavailable);
+  assert.equal(attempts,0);assert.equal(walk.waited,0);
+  Object.assign(w.player2,{x:origin.x,y:origin.landing.y});
+  for(let i=0;i<29;i++)walk.step(0,0,.1,unavailable);
+  assert.equal(attempts,0);
+  for(let i=0;i<3;i++)walk.step(0,0,.1,unavailable);
+  assert.equal(attempts,1);
+  assert.equal(w.nearbyBus(),origin);
+  assert.equal(walk.waypoint,null);
+  assert.ok(walk.walking);
+});
+
+test('taking over a Wander ride stays on the current side of the transfer',()=>{
+  for(const arrived of [false,true]){
+    const w=at(center),route=w.busRoutes()[0],ride=new Ride(center,route,false,true);
+    let moves=0;
+    const transfer=id=>{moves++;return w.rideBus(id,{wander:true});};
+    while(ride.elapsed<(arrived?STOP+2:2))ride.advance(1/60,transfer);
+    ride.advance(1/60,transfer,true);
+    assert.ok(ride.done);
+    assert.equal(moves,arrived?1:0);
+    assert.equal(w.nearbyBus()?.id,arrived?route.to.id:center.id);
+  }
+});
+
 test('a guided walk waits for the shuttle before resuming from the destination',()=>{
   const origin=village.block(4,6).bus,w=at(origin),walk=new CabinetWalk(w);
   walk.accept({id:'from-stop',game:'one'});

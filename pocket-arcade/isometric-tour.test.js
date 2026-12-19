@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { World } = require('./isometric-world.js');
 const { CabinetTour, CabinetWalk, Follower } = require('./isometric-follow.js');
+const {Ride}=require('./isometric-bus.js');
 
 function arcade() {
   const systems = [{id:'arcade',name:'Arcade'}];
@@ -16,8 +17,20 @@ test('wander the whole town between cabinet visits, using real doors and stairs 
   const games = [], places = [], areas = new Set(), street = new Set();
   const destinations = world.townPlan.locations.filter(p=>p.id!=='arcade');
   let arrived = null, pause = 0, townCount = 0;
-  const shelters=new Set(),scenic=new Set();
-  world.rideBus=world.jumpTo=()=>assert.fail('Wander should stay on foot');
+  const shelters=new Set(),scenic=new Set(),rides=[];
+  let ride=null;
+  world.jumpTo=()=>assert.fail('Wander never jumps to a destination');
+  function board(id){
+    const leg=tour.walk.waypoint;
+    assert.equal(world.nearbyBus()?.id,leg.shelter);
+    assert.equal(world.nearbyBus(world.player2)?.id,leg.shelter);
+    assert.ok(world.together&&!world.player.moving&&!world.player2.moving);
+    assert.ok(tour.walk.waited>=3);
+    const route=world.busRoutes().find(r=>r.to.id===id);
+    ride=new Ride(world.nearbyBus(),route,false,true);
+    rides.push(id);
+    return true;
+  }
   const cycles=Math.ceil(destinations.length/3);
   for (let i=0; i<180000 && games.length<cycles; i++) {
     const now = i * 1000 / 24;
@@ -26,10 +39,23 @@ test('wander the whole town between cabinet visits, using real doors and stairs 
       arrived = null;
     }
     assert.ok(tour.active);
+    if(ride){
+      ride.advance(1/24,id=>{
+        assert.ok(ride.scene.fade>.75&&ride.scene.riders.every(p=>!p.visible));
+        return world.rideBus(id,{wander:true});
+      });
+      if(ride.done){
+        assert.ok(ride.transferred&&tour.walk.waypoint.arrival);
+        assert.equal(world.nearbyBus()?.id,ride.stop.id);
+        assert.equal(world.nearbyBus(world.player2)?.id,ride.stop.id);
+        ride=null;
+      }
+      continue;
+    }
     const before = world.area, {x,y} = world.player;
     const via=tour.walk.waypoint;
     const before2=world.player2Area,p2={...world.player2};
-    tour.walk.step(0,0,1/24);
+    tour.walk.step(0,0,1/24,board);
     follower.step(0,0,1/24,{wander:true});
     if(before===world.area)assert.ok(Math.hypot(world.player.x-x,world.player.y-y)<=.082,'P1 strolls');
     else assert.ok(world.arrivalDoor&&world.nearbyDoor(),'P1 enters at the threshold');
@@ -66,6 +92,8 @@ test('wander the whole town between cabinet visits, using real doors and stairs 
   }
   assert.ok(street.size>37);
   assert.ok(shelters.size>=2);
+  assert.equal(shelters.size,rides.length);
+  assert.deepEqual(rides.slice(0,2),['north','south']);
   assert.equal(scenic.size,shelters.size*2);
   assert.deepEqual(new Set(places.slice(0,destinations.length)),new Set(destinations.map(d=>d.id)));
   assert.equal(games.length,cycles);

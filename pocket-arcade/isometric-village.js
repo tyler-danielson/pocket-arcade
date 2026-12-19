@@ -149,7 +149,7 @@
     }
     // Plan from block addresses, so choosing a walk never fills the cache
     // with distant scenery. A block without a stop borders one with a stop.
-    function tourRoute(origin,previous,pause){
+    function tourRoute(origin,previous,pause,line='north'){
       const i0=column(origin.x),j0=row(origin.y),starts=[];
       for(let i=i0-3;i<=i0+3;i++)for(let j=j0-4;j<=j0+4;j++){
         if(!outside(i,j)||(i+j)%2===0)continue;
@@ -163,12 +163,18 @@
       const neighbors=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>block(i+dx,j+dy))
         .filter(b=>b?.bus&&b.bus.id!==previous);
       const last=choose(neighbors),stop=last.bus;
+      const route=routes(stop).find(r=>r.to.id===line);
+      // Walk to the far side of the boarding pad, leaving room at the
+      // shelter for the second visitor approaching from the same shop.
+      const fromRight=stop.x<last.x+17;
+      const point={x:stop.x+(fromRight?-.84:.84),y:stop.landing.y};
       // Both viewpoints are on the clear sidewalk used by local pedestrians.
       // Approach the shelter from another storefront, then use its boarding pad.
       const look=(b,k)=>({point:{x:b.lots[k].x,y:b.y+10.62},name:b.name,pause});
       return [
-        look(first,1),look(last,stop.x<last.x+17?2:0),
-        {point:stop.landing,shelter:stop.id,name:stop.name,pause:2.4}
+        look(first,1),look(last,fromRight?2:0),
+        {point,shelter:stop.id,to:route.to.id,name:stop.name,title:route.title,pause:3},
+        {point:route.to.landing,arrival:true,name:route.to.name,title:route.title,pause:1.6}
       ];
     }
     // A tour can start arbitrarily far out in the generated village. Give the
