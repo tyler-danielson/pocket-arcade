@@ -33,6 +33,8 @@ Watch the sidewalk near the pizza shop or follow a pair of walkers in the parks.
 
 Neighbors return fire only to players who join in. Move after a throw leaves their hands to dodge it. Each hit you land earns one point. The two players have separate scores and can play together. Hits never interrupt walking. Stop throwing for eight seconds to drop out. The scores last until you leave the street view or the snow clears.
 
+For cover, keep a finished snowman between you and the thrower. It stops direct shots from either side, including your own, and stays intact. Watch for a burst of powder where the snowball hits. Partial builds can catch low throws, but higher shots can sail over them. Step out to the side for a clear throw, then duck back behind the snowman.
+
 ## Walking and driving through banks
 
 Approach a bank from the far side. Its crest hides the lower part of the character until they step through. Both players and passing pedestrians press a narrow path into raised snow. A car or bus makes a wider opening with deeper grooves under its tires. Loose powder collects at the edges, and falling snow gradually covers the path again.

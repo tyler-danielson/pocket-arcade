@@ -6,6 +6,9 @@
   // Use routes separate from shovel crews and signal-controlled crossings.
   const courts=[[2,.7,6.1],[4,3,8.6],[6,3.4,9.5],[15,5,11.5],[19,7.1,12.35]];
   const distance=(p,q)=>hypot(p.x-q.x,p.y-q.y);
+  // Radius and top of each packed layer, including the snowball's edge.
+  const layers=[{radius:.61,top:1.16},{radius:.51,top:1.67},{radius:.48,top:2.32}];
+  const height=(b,t)=>1.48-.44*t+b.rise*4*t*(1-t);
   function facing(x,y){
     return abs(x)>abs(y)?(x>0?'se':'nw'):(y>0?'sw':'ne');
   }
@@ -42,7 +45,8 @@
       if(d<.85||d>8||!visible(q.x,q.y))return false;
       for(let i=0;i<d;i+=.45){
         const x=p.x+(q.x-p.x)*i/d,y=p.y+(q.y-p.y)*i/d;
-        if(!town.sidewalk(x,y)||!world.canOccupy(x,y,.09,'street'))return false;
+        // A snowman can intercept a throw without hiding the opponent from aim.
+        if(!town.sidewalk(x,y)||!world.canOccupyTerrain(x,y,.09,'street'))return false;
       }
       return true;
     }
@@ -74,7 +78,39 @@
       const {x,y}=f.p,tx=target.p.x,ty=target.p.y,d=hypot(tx-x,ty-y);
       if(d<.45||d>9||(target.player>=0&&!target.joined))return;
       // Lock the landing point at release. Running sideways can dodge the shot.
-      shots.push({x,y,tx,ty,from:f,target,age:0,duration:.35+d*.069,rise:.54+d*.19});
+      // Keep even a long throw below a finished snowman's hat.
+      shots.push({x,y,tx,ty,from:f,target,age:0,duration:.35+d*.069,rise:.36+d*.055});
+    }
+    function intercept(b,start,end){
+      if(!tools.snowmen.length||start>=end)return false;
+      const dx=b.tx-b.x,dy=b.ty-b.y,lengthSq=dx*dx+dy*dy;
+      let cover,first=Infinity;
+      // Sweep the entire frame, including the last one before a player hit.
+      // Use live layers so building or clearing cover mid-flight works too.
+      for(const m of tools.snowmen){
+        const x=m.x-b.x,y=m.y-b.y;
+        const center=(x*dx+y*dy)/lengthSq,sideSq=(x*dy-y*dx)**2/lengthSq;
+        for(let i=0;i<m.stage;i++){
+          const {radius,top}=layers[i];
+          if(sideSq>radius*radius)break;
+          const span=Math.sqrt((radius*radius-sideSq)/lengthSq);
+          let enter=max(start,center-span);
+          const exit=min(end,center+span);
+          if(enter>exit||enter>=first)continue;
+          if(height(b,enter)>top){
+            // The arc bends down. Only a descending shot can clip the top
+            // after entering above it. Solve height(b,t) = top on that leg.
+            if(height(b,exit)>top)continue;
+            const a=4*b.rise,v=a-.44;
+            enter=(v+Math.sqrt(max(0,v*v+4*a*(1.48-top))))/(2*a);
+          }
+          if(enter<first){first=enter;cover=m;}
+        }
+      }
+      if(!cover)return false;
+      b.hit=false;
+      bursts.push({x:b.x+dx*first,y:b.y+dy*first,z:height(b,first),cover,age:0,point:-1});
+      return true;
     }
     function impact(ball){
       const {from,target,tx:x,ty:y}=ball;
@@ -138,9 +174,10 @@
       }
       for(let i=bursts.length-1;i>=0;i--)if((bursts[i].age+=dt)>.64)bursts.splice(i,1);
       for(let i=shots.length-1;i>=0;i--){
-        const b=shots[i];
+        const b=shots[i],start=b.age/b.duration;
         b.age+=dt;
-        if(b.age>=b.duration&&impact(b))shots.splice(i,1);
+        if(intercept(b,start,min(1,b.age/b.duration))||
+          (b.age>=b.duration&&impact(b)))shots.splice(i,1);
       }
     }
     function ball(u,v,r){
@@ -165,14 +202,14 @@
     function flight(b){
       const t=min(1,b.age/b.duration);
       const x=b.x+(b.tx-b.x)*t,y=b.y+(b.ty-b.y)*t;
-      const z=1.48-.44*t+b.rise*4*t*(1-t)-max(0,b.age-b.duration)*7.6;
+      const z=height(b,t)-max(0,b.age-b.duration)*7.6;
       return {item:{x,y},draw(){
         const s=getScale(),[u,v]=project(x,y,z),[a,h]=project(x,y);
         g.save();
         g.fillStyle='#25476f55';g.beginPath();g.ellipse(a,h,s*.16,s*.08,0,0,PI*2);g.fill();
         for(let i=1;i<=3;i++){
           const k=max(0,t-i*.034);
-          const [tx,ty]=project(b.x+(b.tx-b.x)*k,b.y+(b.ty-b.y)*k,1.48-.44*k+b.rise*4*k*(1-k));
+          const [tx,ty]=project(b.x+(b.tx-b.x)*k,b.y+(b.ty-b.y)*k,height(b,k));
           g.fillStyle='#e2fbff99';g.beginPath();g.arc(tx,ty,s*(.12-.025*i),0,2*PI);g.fill();
         }
         ball(u,v,s*.16);
@@ -205,7 +242,11 @@
         list[slot]=a;list.push(b);
       }
       for(const b of shots)list.push(flight(b));
-      for(const b of bursts)list.push({item:{x:b.x+.35,y:b.y+.35},draw:()=>splash(b)});
+      for(const b of bursts){
+        // Keep the spray visible even when the far side takes the hit.
+        const item=b.cover?{x:b.cover.x+.02,y:b.cover.y+.02}:{x:b.x+.35,y:b.y+.35};
+        list.push({item,draw:()=>splash(b)});
+      }
     }
     function hint(){
       if(!nearest(0))return '';
