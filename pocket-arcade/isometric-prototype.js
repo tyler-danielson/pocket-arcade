@@ -67,7 +67,7 @@
   const neighborhood=ArcadeNeighborhood.create({ctx,world,day,project,getScale:()=>BASE*camera.zoom,systemFor,images,drawPlayer,shadow,
     load:src=>imageLoad(src).then(()=>{paintedState='';})});
   const seasons=neighborhood.town.seasons,shovels=seasons.tools;
-  tour.walk.streets=neighborhood.town.streets;
+  walk.streets=tour.walk.streets=neighborhood.town.streets;
   const snowballs=ArcadeSnowballs.create({paths:ArcadeAttract.paths,town:ArcadeTown,world,
     tools:shovels,g:ctx,project,getScale:()=>BASE*camera.zoom,visible(x,y){
       const [u,v]=project(x,y);
@@ -324,7 +324,6 @@
           snowballs.actors(actors,drawPlayer);
         }
       });
-      ArcadeExits.draw(ctx,world,project,width,height);
       return;
     }
     const visibleFloors=world.floors.filter(roomVisible),visibleRooms=world.arcadeFloor.rooms.filter(roomVisible);
@@ -345,6 +344,7 @@
     if(display.floorNames)for(const room of visibleRooms)for(const cab of cabinetsByRoom.get(room.id)||[])interiors.drawCabinetName(cab,reveal(room.id),display.floorOpacity);
     const actors=[];
     levels.hall(actors);
+    neighborhood.exitMarkings();
     neighborhood.entrances(actors,architecture.drawDoorSign);
     if(world.area==='arcade')actors.push({depth:-7.98,draw:neighborhood.lobbyExit});
     for(const wall of wallSegments){
@@ -372,7 +372,6 @@
     drawnCabinets=0;occludedCabinets=0;actors.forEach(a=>a.draw());
     // Hall-side wayfinding stays legible even when a foreground roof hides the door.
     if(!currentRoom)for(const room of visibleRooms){if(room.index===0&&reveal(room.id)<.9)architecture.drawEntranceMarker(room);}
-    ArcadeExits.draw(ctx,world,project,width,height);
   }
   function ensureGeometry() {
     if(geometryRooms===world.arcadeFloor.rooms)return;
@@ -936,10 +935,10 @@
     const len=Math.hypot(dx,dy),strength=Math.min(1,mag);
     if(tour.active&&(modalOpen()||now>=tour.expires||!document.hasFocus()))tour.stop();
     const route=tour.active?tour.walk:walk;
-    if(modalOpen())walk.cancel();
+    const sx2=modalOpen()?0:p2x+(keys.has('l')?1:0)-(keys.has('j')?1:0),sy2=modalOpen()?0:p2y+(keys.has('k')?1:0)-(keys.has('i')?1:0);
+    if(modalOpen()||(walk.crossing&&(sx2||sy2)))walk.cancel();
     route.step(len?dx/len*strength:0,len?dy/len*strength:0,dt,takeBus);
     if(ride){requestAnimationFrame(frame);return;}
-    const sx2=modalOpen()?0:p2x+(keys.has('l')?1:0)-(keys.has('j')?1:0),sy2=modalOpen()?0:p2y+(keys.has('k')?1:0)-(keys.has('i')?1:0);
     const axisY=(world.placeAt(world.player2Area)||world.themed)&&Math.abs(sx2)===Math.abs(sy2)?sy2:sy2/SQ;
     const dx2=(sx2+axisY)/2,dy2=(axisY-sx2)/2,len2=Math.hypot(dx2,dy2),strength2=Math.min(1,Math.hypot(sx2,sy2));
     follower.step(len2?dx2/len2*strength2:0,len2?dy2/len2*strength2:0,dt,{paused:modalOpen(),wander:tour.active,route});
@@ -966,7 +965,7 @@
     attract.update();
     // With motion reduced, a waiting pair can be the only reason to
     // repaint the street. Keep the live WALK countdown moving at the curb.
-    const traffic=world.area!=='street'?'':reducedMotion?(tour.active?Math.floor(time*10):''):
+    const traffic=world.area!=='street'?'':reducedMotion?(route.walking?Math.floor(time*10):''):
       Math.floor(time*(seasons.state.weather==='clear'?16:30));
     const player=world.player,state=[shovels.revision,tour.active,reels,traffic,animation,width,height,camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,player.x,player.y,player.facing,player.moving,secondVisible?[p2.x,p2.y,p2.facing,p2.moving].join(','):'offscreen',near?.id,revealRevision,geometryBuilds,displayRevision,accessRevision].join('|');
     updateCard();

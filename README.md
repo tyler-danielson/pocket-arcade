@@ -39,11 +39,11 @@ The admin and companion share a temporary database. Stop the demo with Ctrl+C to
 | Look around | Drag the scene, then scroll to zoom |
 | Return to the players | Select **Find me** or start walking |
 
-Follow the green **EXIT** signs to get back outside. In the arcade and console house, the arrow guides you through each doorway and points to the stairs up from the basement or down from the second floor. On the main floor it leads to the street. Doors open as you approach.
+Look for small **EXIT** markings on the floor at doorways. In the arcade and console house, follow the stair arrows up from the basement or down from the second floor to reach the street exit on the main floor. Doors open as you approach.
 
-In Wander mode, both visitors follow the sidewalks to doors and bus stops. They wait together at marked crosswalks for the walking figure to light up. If the countdown is too short, they wait for the next WALK signal. You can still cross freely when you take control.
+When you choose **Walk To** on the kiosk map, both visitors use the sidewalks and marked crosswalks. They wait together for the walking figure to light up. If the countdown is too short, they wait for the next WALK signal. Wander mode follows the same rules. You can still cross freely when you take control.
 
-On some trips, they wait together at a shelter, board the bus one at a time, then step off and keep walking. With reduced motion enabled they stay on foot. The pause at each destination starts when they arrive. Move a stick to take over where they are. Manual bus rides and **Jump To** are still available.
+On some Wander trips, they wait together at a shelter, board the bus one at a time, then step off and keep walking. With reduced motion enabled they stay on foot. The pause at each destination starts when they arrive. Move a stick to take over where they are. Manual bus rides and **Jump To** are still available.
 
 To try the snow in the browser demo, append `?season=winter&weather=snow` to the page address and head outside. Both players and pedestrians leave footprints. Cars and buses press tracks into the snow, and fresh snow gradually fills them in.
 

@@ -55,23 +55,23 @@ test('a late arrival stays put for the next full crossing window',()=>{
   assert.ok(!p.waiting&&p.moving&&p.crossing);
 });
 
-const {CabinetTour,Follower}=require('./isometric-follow.js');
-function wander(split=false){
-  const world=street(),tour=new CabinetTour(world),walk=tour.walk,follower=new Follower(world);
+const {CabinetTour,CabinetWalk,Follower}=require('./isometric-follow.js');
+function trip({split=false,kiosk=false}={}){
+  const world=street(),walk=kiosk?new CabinetWalk(world):new CabinetTour(world).walk,follower=new Follower(world);
   const roads=mainLines(),grid=signals.sideStreets(),light=roads[0].signals[0];
   walk.streets=require('./isometric-traffic.js').streets(roads,grid,town.village,town.sidewalk,new Map());
   Object.assign(world.player,{x:15,y:2.6});
   world.rejoinPlayer2();
   if(split)Object.assign(world.player2,{x:18.71,y:11.5});
-  assert.ok(walk.accept({id:'town:clock',location:'clock'}));
+  assert.ok(walk.accept({id:'town:clock',location:'clock',mode:'walk'}));
   const step=()=>{
     walk.step(0,0,.05);
-    follower.step(0,0,.05,{wander:true,route:walk});
+    follower.step(0,0,.05,{wander:!kiosk,route:walk});
   };
   return {world,walk,light,step,follower,roads};
 }
-test('Wander waits together through STOP and a short WALK, then stays inside the stripes',()=>{
-  const {world,walk,light,step,roads}=wander();
+for(const kiosk of [false,true])test((kiosk?'Map Walk To':'Wander')+' waits through STOP and a short WALK, then stays inside the stripes',()=>{
+  const {world,walk,light,step,roads}=trip({kiosk});
   for(let i=0;i<180;i++){
     step();
     for(const p of world.visitors)assert.ok(town.sidewalk(p.x,p.y));
@@ -92,11 +92,25 @@ test('Wander waits together through STOP and a short WALK, then stays inside the
       for(const p of world.visitors)assert.ok(Math.abs(p.x-18.71)<.4);
     }else for(const p of world.visitors)assert.ok(town.sidewalk(p.x,p.y));
   }
-  assert.ok(frames>50);
+  assert.ok(frames>(kiosk?30:50));
   assert.equal(walk.request.status,'arrived');
 });
+test('stopping a kiosk trip releases both visitors and Jump To stays immediate',()=>{
+  const {world,walk,step}=trip({kiosk:true});
+  for(let i=0;i<120;i++)step();
+  assert.ok(walk.crossing?.waiting);
+  const before=world.player.y;
+  walk.step(0,1,.05);
+  assert.equal(walk.request.status,'cancelled');
+  assert.equal(walk.crossing,null);
+  assert.ok(world.player.y>before);
+  assert.ok(walk.accept({id:'jump',location:'clock',mode:'jump'}));
+  step();
+  assert.equal(walk.request.status,'arrived');
+  assert.equal(world.townLocation,'clock');
+});
 test('visitors left on opposite curbs regroup on WALK before resuming their tour',()=>{
-  const {world,walk,light,step,follower}=wander(true);
+  const {world,walk,light,step,follower}=trip({split:true});
   for(let i=0;i<180;i++)step();
   assert.ok(walk.crossing?.waiting&&world.player2.y>10);
   Object.assign(light,{walk:true,remaining:3.6});

@@ -5,7 +5,7 @@
   const {WALK_SPEED,PLAYER_RADIUS}=typeof module!=='undefined'&&module.exports?require('./isometric-world.js'):root.ArcadeWorld;
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const STROLL=.62;
-  const crossingSpeed=(a,b)=>Math.max(STROLL*WALK_SPEED,distance(a,b)/3);
+  const crossingSpeed=(a,b,wander)=>Math.max((wander?STROLL:1)*WALK_SPEED,distance(a,b)/3);
   function crossStep(world,p,to,speed,dt){
     const k=Math.max(distance(p,to)*WALK_SPEED/speed,WALK_SPEED*dt);
     const x=(to.x-p.x)/k,y=(to.y-p.y)/k;
@@ -82,12 +82,12 @@
       candidates.sort((a,b)=>a.d-b.d);
       return candidates.find(p=>this.clearLine(point,p,NAV_RADIUS,stranded))||candidates.find(p=>this.clearLine(point,p,PLAYER_RADIUS,stranded));
     }
-    begin(start,goal,walkers=false){
+    begin(start,goal){
       const a=this.anchor(start,true),b=this.anchor(goal);if(!a||!b)return null;
       const key=a.gx+','+a.gy,node={x:a.gx,y:a.gy,key,g:0,f:distance(a,b),parent:null};
       const open=new Heap();open.push(node);
       return {open,cost:new Map([[key,0]]),goal:this.canOccupy(goal.x,goal.y,NAV_RADIUS)?{...goal}:{x:b.x,y:b.y},
-        end:b.gx+','+b.gy,b,visited:0,links:walkers&&this.streets?this.crossingEdges(start,goal):null};
+        end:b.gx+','+b.gy,b,visited:0,links:this.streets?this.crossingEdges(start,goal):null};
     }
     advance(search){
       // Bounded work per animation frame, including when two players are far apart.
@@ -149,7 +149,10 @@
       if(!this.cabinet&&!this.location||this.jump&&!this.location)this.request.status='failed';
       return this.walking;
     }
-    cancel(){if(this.walking)this.request.status='cancelled';}
+    cancel(){
+      if(this.walking)this.request.status='cancelled';
+      this.crossing=null;
+    }
     waitOrCross(dt){
       const w=this.world,p=w.player,q=w.player2,nav=this.navigation;
       const entry=this.path[0],{exit}=entry;
@@ -165,7 +168,7 @@
             !nav.clearLine(entry,a)||!nav.clearLine(exit,b)||!nav.clearLine(a,b,NAV_RADIUS,true))continue;
           queue=a;far=b;break;
         }
-        this.crossing={queue,far,waiting:true,speed:crossingSpeed(entry,exit)};
+        this.crossing={queue,far,waiting:true,speed:crossingSpeed(entry,exit,this.wander)};
       }
       const c=this.crossing;
       if(c.waiting){
@@ -202,7 +205,9 @@
       if(!this.site&&world.area==='street'&&world.levels[area])this.site=world.nearestArcade();
       const door=world.routeTo(area,via?null:this.site);
       if(!door&&area!==world.area){this.request.status='failed';return p;}
-      const destination=door?(this.wander?doorstep(door):door.interact):
+      // Some narrow sidewalks end before a shop's usual interaction point.
+      // Approach its actual threshold and step out onto the same pavement.
+      const destination=door?(this.wander||this.navigation.streets?doorstep(door):door.interact):
         via?.point||this.location?.goal||this.cabinet.interact;
       if(this.wander&&!this.leg&&world.area==='street'&&!this.path.length&&!this.search)
         this.leg=world.villageWalkLeg(destination);
@@ -211,7 +216,8 @@
         if(this.leg||door||via){
           if(this.leg)this.leg=null;
           else if(door){
-            if(world.nearbyDoor()!==door||!world.useDoor(p,{onFoot:this.wander})){this.request.status='failed';return p;}
+            const onFoot=this.wander||!!(this.streets&&door.destination==='street');
+            if(world.nearbyDoor()!==door||!world.useDoor(p,{onFoot})){this.request.status='failed';return p;}
           }else{
             if(this.wander&&via.shelter){
               // Don't start the wait or board until both visitors are here.
@@ -253,7 +259,7 @@
       }
       if(!this.path.length&&!this.search){
         if(this.navigation.shortcut(p,goal))this.path=[goal];
-        else this.search=this.navigation.begin(p,goal,this.wander);
+        else this.search=this.navigation.begin(p,goal);
       }
       if(this.search){
         const result=this.navigation.advance(this.search);
@@ -442,7 +448,7 @@
       if(![dx,dy,dt].every(Number.isFinite)||dt<=0)return;
       dt=Math.min(dt,.1);
       const world=this.world,p=world.player2,area=world.player2Area,door=world.returnDoor;
-      const streets=wander&&area==='street'?route?.streets:null;
+      const streets=area==='street'&&(wander||route?.walking&&!route.jump)?route?.streets:null;
       const cross=streets&&route.crossing;
       if(cross&&!cross.waiting)return;
       if(this.structure!==world.rooms||this.area!==area||this.door!==door||this.streets!==streets||
@@ -472,7 +478,7 @@
       // buildings mid-return) updates the next door in the world.
       this.mode=world.together?'following':'returning';
       if(!world.together&&!door){world.stepPlayer2(0,0,dt);return;}
-      const leader=door?(wander?doorstep(door):door.interact):cross?.queue||world.player,gap=distance(p,leader);
+      const leader=door?(wander||streets?doorstep(door):door.interact):cross?.queue||world.player,gap=distance(p,leader);
       if(door&&gap<.035){
         if(world.nearbyDoor(p)===door)world.useDoor(p);
         if(world.together)this.mode='following';
@@ -488,7 +494,7 @@
         // Manual play can leave the two visitors on different sidewalks.
         // Rejoin using the same signaled edges before crossing as a pair.
         if(!this.path.length&&!this.search&&!this.cooldown){
-          this.search=this.navigation.begin(p,leader,!!streets);
+          this.search=this.navigation.begin(p,leader);
           if(!this.search)this.cooldown=1;
         }
         if(this.search){const result=this.navigation.advance(this.search);if(result.done){this.path=result.path;this.search=null;if(!this.path.length)this.cooldown=1;}}
@@ -499,7 +505,7 @@
         for(let i=through;i>0;i--)if(this.navigation.shortcut(p,this.path[i])){this.path.splice(0,i);break;}
         target=this.path[0];
         if(target?.exit&&distance(p,target)<.012){
-          const {exit}=target,speed=crossingSpeed(p,exit);
+          const {exit}=target,speed=crossingSpeed(p,exit,wander);
           if(streets.canCross(target.signal(),distance(p,exit)/speed+.1)){
             this.rejoining={exit,speed};
             this.path=[];

@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {World}=require('./isometric-world.js');
-const {target,layout}=require('./isometric-exits.js');
+const {target,markings}=require('./isometric-exits.js');
 const town=require('./isometric-town.js');
 
 function game(){
@@ -73,15 +73,22 @@ test('all venues mark the real front door, with no interior signs outdoors',()=>
   w.area='street';
   assert.equal(target(w),null);
 });
-test('distant signs stay in view and point in projected screen coordinates',()=>{
-  for(const [width,height] of [[640,360],[1280,720],[1920,1080]]){
-    const project=(x,y,z=0)=>[width/2+(x-y)*49,height/2+(x+y)*28-z*49];
-    for(const x of [-50,50])for(const y of [-11,11]){
-      const p=layout({x,y},{x:0,y:0},project,width,height);
-      assert.ok(Math.min(p.x,width-p.x)>89*p.scale);
-      assert.ok(Math.min(p.y,height-p.y)>34*p.scale);
-      assert.equal(Math.sign(Math.cos(p.angle)),Math.sign(x-y));
-      assert.equal(Math.sign(Math.sin(p.angle)),Math.sign(x+y));
+test('exit stencils are fixed to the floor just inside each doorway',()=>{
+  const w=game();
+  for(const f of w.floorPlans){
+    assert.ok(w.jumpTo(f.area+':hall'));
+    const positions=()=>markings(w).map(({x,y,angle,side})=>({x,y,angle,side}));
+    const floor=positions();
+    for(const r of f.rooms){
+      assert.ok(w.jumpTo(r.id));
+      assert.deepEqual(positions(),floor);
+      const goal=target(w);
+      if(goal.kind!=='room')continue;
+      const mark=markings(w).find(m=>m.active);
+      assert.ok(Math.abs(mark.x-Math.sin(mark.angle)*mark.side*.78-goal.x)<.001);
+      assert.ok(Math.abs(mark.y+Math.cos(mark.angle)*mark.side*.78-goal.y)<.001);
     }
   }
+  w.area='street';
+  assert.deepEqual(markings(w),[]);
 });

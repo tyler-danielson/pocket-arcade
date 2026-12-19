@@ -295,7 +295,8 @@
         text(v.game.toUpperCase(),0,-4.807,.293,2.4,'#fff7df');
         for(const x of [-1.09,1.09])arrow(x,-5.298,-Math.PI/2,v.color);
         rect(-1.34,-.93,2.68,.896,'#10162f');
-        for(const x of [-.974,0,.974])arrow(x,-.5,Math.PI/2,gold);
+        text('EXIT',0,-.5,.318,1.1,gold);
+        for(const x of [-.974,.974])arrow(x,-.5,Math.PI/2,gold);
       });
       for(const item of v.obstacles){
         if(!item.key)continue;
@@ -449,7 +450,7 @@
         }
         if(f.id==='home'){
           rect(-.96,-.87,1.92,.88,'#203444');
-          text('TOWN',0,-.622,.281,1.408,gold);arrow(0,-.247,Math.PI/2,gold);
+          text('EXIT',0,-.622,.281,1.408,gold);arrow(0,-.247,Math.PI/2,gold);
         }
         const turn=f.passage.x+f.passage.w/2;
         rect(turn-1.16,-1.76,1.96,1.1,'#162536');
@@ -464,6 +465,7 @@
         }
       });
     }
+    function exitMarkings(){root.ArcadeExits.draw(g,world,plane);}
     function gameHouse(f,actors){
       prepareFloor(f);
       const p=world.player;
@@ -479,6 +481,7 @@
         if(Math.hypot(p.x-d.x,p.y-d.y)<4.7)prepareFloor(world.home.floors[d.destination]);
       }
       landing(f);
+      exitMarkings();
       entrances(actors);
       if(f.id==='home')actors.push({item:{x:0,y:0},draw:foyer});
       // Cutaway side walls. The far left wall is tall, the near edge stays low.
@@ -545,7 +548,7 @@
         town.seasons.finish();
       }
     }
-    return {draw,lobbyExit,entrances,preload,town,tick,prepareVenue,prepareFloor};
+    return {draw,lobbyExit,exitMarkings,entrances,preload,town,tick,prepareVenue,prepareFloor};
   }
   root.ArcadeNeighborhood={create,model,closeup};
 })(window);

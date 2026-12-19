@@ -46,57 +46,46 @@
     return at(door,'street');
   }
 
-  // Keep the sign readable on a TV even when its door is across a large
-  // gallery. The arrow uses the projected floor direction, not world axes.
-  function layout(goal,player,project,width,height,visitors=[player]){
-    const [x,y]=project(goal.x,goal.y),[px,py]=project(player.x,player.y);
-    const scale=Math.min(width/215,height/155,Math.max(.72,Math.min(1.45,width/1280,height/720)));
-    const padX=100*scale;
-    const sx=Math.max(padX,Math.min(width-padX,x));
-    // Leave room for the floating floor map, title strip and action bar.
-    const top=Math.min(height*.4,(sx<width*.34||sx>width*.72?274:109)*scale);
-    const bottom=height-Math.min(height*.24,124*scale);
-    let sy=Math.max(top,Math.min(bottom,y-101*scale));
-    const unit=Math.abs(project(0,0)[1]-project(0,0,1)[1]);
-    for(const p of visitors){
-      const [u,v]=project(p.x,p.y,p.height||0);
-      const near=99*scale+unit*.54;
-      if(Math.abs(sx-u)>near||sy>v+56*scale)continue;
-      sy=Math.max(top,Math.min(sy,v-unit*1.94-43*scale));
+  // Fixed floor stencils, in world units. The lobby, flight and street
+  // door already have their own mats. Only mark the route between them.
+  function markings(world){
+    const f=world.stairFloor;
+    if(!f)return [];
+    const home=world.houseFloor,marks=[],next=target(world);
+    function stamp(x,y,dx,dy,active){
+      marks.push({x,y,angle:dx?-Math.PI/2:0,side:dx||dy,active});
     }
-    const angle=Math.atan2(y-py,x-px);
-    return {x:sx,y:sy,angle,scale};
+    for(const r of f.rooms){
+      const {x,y,edge}=home?{x:r.partition,y:f.y+f.h/2}:r.entrance;
+      const dx=home?-Math.sign(r.x):edge==='east'?1:edge==='west'?-1:0;
+      const dy=dx?0:edge==='south'?1:-1;
+      stamp(x-.78*dx,y-.78*dy,dx,dy,next?.kind==='room'&&x===next.x&&y===next.y);
+    }
+    if(f.stairHall){
+      const {x,cy}=f.stairHall;
+      const ground=f.doors.some(d=>d.destination==='street');
+      if(ground)stamp(x-1.14,cy,-1,0,next?.kind==='hall');
+      if(home)stamp(f.passage.x+f.passage.w/2,cy,ground?0:1,ground?-1:0,next?.kind==='turn');
+    }
+    return marks;
   }
-
-  function draw(g,world,project,width,height){
-    const goal=target(world);
-    if(!goal)return;
-    const visitors=world.visitors.map(p=>({x:p.x,y:p.y,height:world.heightAt(p)}));
-    const {x,y,scale,angle}=layout(goal,world.player,project,width,height,visitors);
-    g.save();g.translate(x,y);g.scale(scale,scale);
-    g.shadowColor='rgba(0,12,22,.66)';g.shadowBlur=10*scale;g.shadowOffsetY=4*scale;
-    g.fillStyle='#05242a';g.fillRect(-89,-34,178,68);
-    g.shadowOffsetY=0;g.shadowColor='#32ffb991';g.shadowBlur=9*scale;
-    g.fillStyle='#a2ffda';g.fillRect(-86,-31,172,62);
-    g.shadowBlur=0;
-    g.fillStyle='#006044';g.fillRect(-84,-29,168,58);
-    g.fillStyle='#f5fff9';g.fillRect(-78,-23,31,32);
-    // Running figure, lettering and arrow use high contrast at every zoom.
-    g.save();g.translate(-63,-6);
-    g.fillStyle=g.strokeStyle='#006044';g.lineWidth=3.4;g.lineCap='round';
-    g.beginPath();g.arc(4,-10,3.1,0,Math.PI*2);g.fill();
-    g.beginPath();g.moveTo(-10,-2);g.lineTo(-6,-7);g.lineTo(1,-5);
-    g.lineTo(7,0);g.lineTo(11,-1);g.moveTo(1,-5);g.lineTo(-3,2);
-    g.lineTo(4,5);g.lineTo(8,11);g.moveTo(-3,2);g.lineTo(-7,9);g.lineTo(-12,9);g.stroke();
-    g.restore();
-    g.textAlign='center';g.textBaseline='middle';g.font='900 35px Arial, sans-serif';g.fillText('EXIT',1,-5,82);
-    g.font='bold 13px Arial, sans-serif';g.fillText(goal.label,0,20,150);
-    g.translate(62,-6);g.rotate(angle);
-    g.beginPath();g.moveTo(-15,-3);g.lineTo(2,-3);g.lineTo(-4,-10);g.lineTo(0,-14);
-    g.lineTo(15,0);g.lineTo(0,14);g.lineTo(-4,10);g.lineTo(2,3);g.lineTo(-15,3);g.fill();
-    g.restore();
+  function draw(g,world,plane){
+    for(const mark of markings(world)){
+      plane(mark.x,mark.y,.06,'floor',()=>{
+        g.rotate(mark.angle);
+        g.globalAlpha*=mark.active ? .94 : .72;
+        g.fillStyle='#161827bd';g.fillRect(-.75,-.32,1.5,.64);
+        g.fillStyle='#ffebc1';g.textAlign='center';g.textBaseline='middle';
+        g.scale(.01,.01);g.font='bold 31px sans-serif';g.fillText('EXIT',0,0,78);
+        g.strokeStyle=g.fillStyle;g.lineWidth=6;
+        for(const x of [-55,55]){
+          g.beginPath();g.moveTo(x-10,-5*mark.side);g.lineTo(x,6*mark.side);
+          g.lineTo(x+10,-5*mark.side);g.stroke();
+        }
+      });
+    }
   }
-  const api={target,layout,draw};
+  const api={target,markings,draw};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.ArcadeExits=api;
 })(typeof window==='undefined'?globalThis:window);
