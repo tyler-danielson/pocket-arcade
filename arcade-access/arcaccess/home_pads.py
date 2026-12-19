@@ -90,6 +90,8 @@ def stream(handler, view):
                 value = pads.sample()
                 if any(pad and any(pad) for pad in value):
                     view.pad_activity = view.clock()
+                    # The separate event monitor cannot see exclusively held pads.
+                    agent.last_input = agent.clock()
             else:
                 pads.close()
                 value = [None, None]

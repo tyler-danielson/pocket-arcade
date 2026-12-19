@@ -4,7 +4,7 @@ class ReadyInputGuard:
         self.state = 'released'
 
     def step(self, mode):
-        self.state = 'blocked' if mode == 'block' else 'released'
+        self.state = {'block': 'blocked', 'home': 'home'}.get(mode, 'released')
         return self.snapshot()
 
     def snapshot(self):

@@ -691,7 +691,7 @@
       });
       seasons.precipitation();
       if(lines){
-        seasons.tools.actors(actors,scene,streetDepth);
+        seasons.tools.actors(actors,scene,streetDepth,images,request);
         traffic.signs(actors,lines);
       }
       expansion.signs(actors,scene);
@@ -763,7 +763,7 @@
     }
     function tick(now,reduced){
       seasons.tick(now,reduced);
-      const vehicles=traffic.tick(now,reduced);
+      const vehicles=traffic.tick(now,reduced,seasons.covered);
       if(reduced||world.area!=='street')return 0;
       const r=7*getScale();
       if(![project(7,34,5),project(25,-20+harbor.oldY,1)].some(([x,y])=>x>=-r&&x<=g.canvas.clientWidth+r&&y>=-r&&y<=g.canvas.clientHeight+r))return vehicles;

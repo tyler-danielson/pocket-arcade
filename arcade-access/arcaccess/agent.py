@@ -124,7 +124,8 @@ class Agent:
     def status(self):
         guard = self.input_guard.snapshot()
         mode = self.input_mode()
-        ready = mode == 'bypass' or (guard['ready'] and guard['state'] == ('blocked' if mode == 'block' else 'released'))
+        ready = mode == 'bypass' or (guard['ready'] and guard['state'] == {
+            'block': 'blocked', 'home': 'home', 'release': 'released'}[mode])
         message = guard['error'] or ('Release the sticks and buttons to continue.' if guard['state'] == 'releasing'
                                     else 'Controller input lock is not ready.')
         preflight = dict(self.views.preflight())
@@ -149,7 +150,7 @@ class Agent:
                 return 'bypass'
             # Browsing the home screen is public. This never grants launch permission.
             if self.home is not None and self.home.browsing() and not self.transitioning:
-                return 'release'
+                return 'home'
             d = self.desired
             ready = (d and self.clock() < self.lease and d['allowed']
                      and self.applied == [d['epoch'],d['revision']] and not self.transitioning
@@ -195,7 +196,8 @@ class Agent:
         d = self.desired
         guard = self.input_guard.snapshot()
         return bool(d and self.config.get('enabled') and self.clock() < self.lease
-                    and guard['ready'] and guard['state'] == 'released'
+                    and guard['ready'] and (guard['state'] == 'released' or
+                        (guard['state'] == 'home' and self.input_mode() == 'home'))
                     and self.applied == [d['epoch'],d['revision']] and not self.transitioning
                     and not d.get('closing') and self.exit_barrier != [d['epoch'],d['revision']]
                     and not ((d.get('context') or {}).get('kind') == 'game' and d.get('grant') == self.consumed_grant)

@@ -1,4 +1,4 @@
-# Shoveling in Pocket Arcade
+# Winter in Pocket Arcade
 
 Walk out of the arcade and look for a red shovel with a gold chevron just to the right of the front doors. There are also shovels near the console house, in parks and along neighborhood sidewalks.
 
@@ -6,6 +6,13 @@ Walk out of the arcade and look for a red shovel with a gold chevron just to the
 | --- | --- | --- |
 | Pick up or put down a shovel | Select, E or Enter | Second controller action button or U |
 | Push snow | Walk with the stick, WASD or arrows | Walk with the second stick or IJKL |
+| Build one snowman layer while holding a shovel | Back or B | Second controller Back button or O |
+
+## Build together
+
+Stand in open snow and tap Back once to pack a base, again for the middle and twig arms, then once more for the head, scarf and hat. Either player can finish a nearby snowman. Each stage uses snow from the ground, starting with the tallest part of a pile. If the ground is bare, push in another load or wait for fresh snow.
+
+Up to 32 snowmen can stay in town during the session. They survive visits indoors and disappear when the snow clears or the page reloads.
 
 Walk into an existing mound to shift it. Try turning across the end of a path to push the pile to one side. When you're standing at a door or bus stop, that interaction takes priority. Step away to put down the shovel. Each player can carry a different shovel. Going indoors returns a carried shovel to its stand.
 
@@ -15,7 +22,11 @@ For the local HTML demo, append `?season=winter&weather=snow` to the page addres
 
 [The blade simulation](isometric-shovel.js) keeps a grid of snow depths in the same world coordinates as the street. The initial bed is 0.32 map units deep. Each step breaks travel into short sweeps, measured by distance. A sweep takes the snow under the blade and distributes that volume into open space ahead. Steep cells then spill some snow into lower neighbors, including the sides. A wall with no room for deposits stops the cut. Piles change the view without blocking exits, navigation or traffic.
 
-The mesh uses nearby heights to light the slopes and expose the paving beneath the cleared path. [Footprints, tire impressions and drifting flakes](isometric-snow.js) use a finer layer for small details. Tracks fade faster during snowfall. Shoveled paths stay until the snow clears, the scene reloads or older patches leave the 96-patch cache. No snow data is written to disk.
+The mesh uses nearby heights to light the slopes and expose the paving beneath the cleared path. [Footprints, tire impressions and drifting flakes](isometric-snow.js) use a finer layer for small details. During snowfall a new layer lands every three seconds. Fresh snow deepens to 0.5 map units, refilling a bare path in about 100 seconds of continuous snow. Clear weather pauses accumulation. The 96 most recently created terrain patches stay in memory. No snow data is written to disk.
+
+An orange plow joins each traffic circuit while snow covers the ground. It waits for crossings and traffic lights, sweeps a strip around its blade and pushes extra snow to the right. Where the shoulders are full, some snow stays on the road. The simulation only cuts visible stretches of road. Reduced motion pauses vehicles and leaves both shoveling and snowman building available.
+
+The [Blender model generator](art/build_winter.py) builds three snowman stages and a 32-view sprite sheet for the truck. From this directory, run `blender -b --factory-startup -P art/build_winter.py -- all` with FFmpeg on the path to rebuild them.
 
 ## Design references
 
@@ -26,4 +37,4 @@ The mesh uses nearby heights to light the slopes and expose the paving beneath t
 
 ## Checks
 
-Run `node --test isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js` from this directory. The tests cover conservation, turning, repeated passes, blocked deposits, placement, pickup, drops, reduced motion and cache limits.
+Run `node --test isometric-winter.test.js isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js` from this directory. The tests cover snow depth, refilling, plow routes, snowman construction, conservation, turning, repeated passes, blocked deposits, placement, pickup, drops, reduced motion and cache limits.

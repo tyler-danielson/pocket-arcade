@@ -43,7 +43,7 @@ Follow the floor arrows to the stair halls. Both the arcade and console house ha
 
 To try the snow in the browser demo, append `?season=winter&weather=snow` to the page address and head outside. Both players and pedestrians leave footprints. Cars and buses press tracks into the snow, and fresh snow gradually fills them in.
 
-Look for the red shovel just right of the arcade doors. Press **Select**, **E** or **Enter** to pick it up, walk to push snow into a pile, then press again to set it down. Player two can use **U** or the second controller. See [shoveling and snow physics](pocket-arcade/SNOW.md) for details.
+Grab the red shovel just right of the arcade doors with **Select**, **E** or **Enter**. Walk to push a pile, then press **Back** or **B** three times to build a snowman. Player two can use **U** and **O** or the second controller. Watch the orange plows clear the streets and the snow gradually cover them again. See the [winter guide](pocket-arcade/SNOW.md) for details.
 
 ![A bus waits at a light as a pedestrian crosses Maple Street](docs/crossing.webp)
 

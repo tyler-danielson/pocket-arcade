@@ -160,10 +160,23 @@
       }
     }
   }
+  // One municipal truck takes an existing car slot per circuit. Keeping its
+  // path distance and queue position lets a storm start mid-turn or at a red.
+  function roadCrew(route,covered){
+    const c=route.vehicles.find(v=>v.key==='coupe'||v.key==='plow');
+    if(!c||!!c.plow===covered)return;
+    const scale=c.roadScale??=c.size;
+    c.plow=covered;
+    c.key=covered?'plow':'coupe';
+    c.size=covered?scale*.73:scale;
+    c.half=c.size*(covered?3.38:2.16);
+    c.width=c.size*(covered?1.75:1.12);
+  }
   function create({g,world,sidewalk,project,getScale,day,images,request,village}){
     const core=mainLines(),outer=new Map(),grid=signals.sideStreets();
-    let last=null,clock=0,elapsed=0,enabled=false;
-    function tick(now,reduced){
+    let last=null,clock=0,elapsed=0,enabled=false,covered=false;
+    function tick(now,reduced,winter=false){
+      covered=winter;
       enabled=!reduced&&world.area==='street'&&getScale()>=8;
       elapsed=enabled&&last!==null?Math.max(0,Math.min(.1,elapsed+now-last)):0;
       last=enabled?now:null;
@@ -173,7 +186,7 @@
       const {angle}=car.pos;
       const index=wrap(Math.round(angle*32/TAU),32),heading=index*TAU/32;
       const unit=s*car.size,tile=image.naturalWidth/8;
-      const span=car.bus?12.8:7.8,pivot=car.bus?2:1.25;
+      const span=car.bus?12.8:car.plow?11:7.8,pivot=car.bus?2:car.plow?1.53:1.25;
       const len=car.half/car.size,wide=car.width/car.size;
       const lamp=day?.light.lamps||0;
       g.save();g.translate(u,v);g.scale(unit,unit);
@@ -194,6 +207,14 @@
       g.drawImage(image,index%8*tile,Math.floor(index/8)*tile,tile,tile,-span/2,-span/2-pivot,span,span);
       const a=Math.cos(heading),b=Math.sin(heading);
       const front=a+b>0;
+      if(car.plow){
+        // Alternate the two amber beacons over the cab, including on turns.
+        const side=Math.sin(clock*12)>0?.54:-.54;
+        const x=.43*a-side*b,y=.43*b+side*a,px=x-y,py=(x+y)*SQ-3.15;
+        const halo=g.createRadialGradient(px,py,0,px,py,.81);
+        halo.addColorStop(0,'#fff9ad');halo.addColorStop(.27,'#ffa70ae8');halo.addColorStop(1,'#ff950000');
+        g.fillStyle=halo;g.fillRect(px-.82,py-.82,1.64,1.64);
+      }
       if(car.bus&&a+b>.2){
         // Orient the destination blind on the plane of the windshield.
         g.save();g.transform(a+b,(b-a)*SQ,0,1,3.94*(a-b),3.94*(a+b)*SQ-3.04);
@@ -218,6 +239,7 @@
     function add(actors,scene,person){
       if(!scene.detail)return [];
       if(enabled)for(const key of fleet)request(src(key));
+      if(enabled&&covered)request(src('plow'));
       // The camera supplies the visible tiles. Keep no per-block simulation
       // history or growing list of vehicles on an unbounded village walk.
       const active=new Set();
@@ -236,6 +258,7 @@
       }
       if(!enabled)return lines;
       for(const route of lines){
+        roadCrew(route,covered);
         if(person)route.people??=signals.crossings(route,(x,y)=>world.canOccupy(x,y,.28,'street'),sidewalk);
         if(elapsed>0)advance(route,elapsed,walkers);
         if(person)for(const p of route.people)person(p);
@@ -263,7 +286,7 @@
     }
     return {tick,add,signs};
   }
-  const api={create,mainLines,outerLine,advance,fleet};
+  const api={create,mainLines,outerLine,advance,fleet,roadCrew};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.ArcadeTraffic=api;
 })(typeof window==='undefined'?globalThis:window);

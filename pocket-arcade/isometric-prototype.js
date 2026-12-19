@@ -70,7 +70,15 @@
   function useShovel(i){
     if(world.area!=='street'||townZoom!==null||tour.active||ride||modalOpen()||!shovels.toggle(i))return false;
     paintedState=lastCardState='';
-    toast('P'+(i+1)+(shovels.held(i)?' · Walk to push snow':' · Shovel set down'));
+    toast('P'+(i+1)+(shovels.held(i)?' · Walk to push snow · BACK / '+(i?'O':'B')+' to build':' · Shovel set down'));
+    return true;
+  }
+  function buildSnowman(i){
+    if(world.area!=='street'||townZoom!==null||tour.active||ride||modalOpen()||!shovels.held(i))return false;
+    const result=shovels.build(i);
+    if(!result)return false;
+    walk.cancel();toast('P'+(i+1)+' · '+result);
+    paintedState=lastCardState='';
     return true;
   }
   function updateOutdoors(settings,locked=true){
@@ -482,7 +490,7 @@
     if(tour.active){lastCardState='';return;}
     const door=world.nearbyDoor(),bus=world.nearbyBus(),station=world.nearbyStation(),activity=world.nearbyActivity();
     const tool=world.area==='street'&&townZoom===null&&seasons.covered&&!door&&!bus&&
-      (shovels.held(0)?'Walk to push snow · Set shovel down':shovels.nearby()?'Pick up snow shovel':'');
+      (shovels.held(0)?'Drop shovel · BACK / B  '+shovels.buildHint(0):shovels.nearby()?'Pick up snow shovel':'');
     const state=[tool,previews.frame(near?.id),world.area,bus?.id,door?.destination,activity?.id,station?.systemId,near?.id||'',nearTicket?.id||'',camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,width,height,modalOpen(),accessRevision].join('|');
     if(state===lastCardState)return;lastCardState=state;
     $('place-hint').hidden=(!tool&&!bus&&!door&&!station&&!activity)||modalOpen();
@@ -811,7 +819,7 @@
     closeModal('ticket-dialog');world.teleportToGroup(cab.roomId);Object.assign(world.player,cab.interact,{facing:cab.front.x?'nw':'ne',moving:false});
     world.rejoinPlayer2();nearTicket=null;near=world.nearby();recenter(true);updateRoom();openGame();
   }
-  let shovelButton=false;
+  let shovelButton=false,secondBack=false;
   function gamepadInput() {
     const startedInMenu=modalOpen();
     const input=live?.readControls?live.readControls():ArcadePlayers.readPads(navigator.getGamepads?.()||[]);
@@ -831,8 +839,10 @@
     }else padMenuDirection='';
     if(second.action&&!shovelButton&&!waking&&!startedInMenu&&!action&&!back)useShovel(1);
     shovelButton=!!second.action;
+    if(second.back&&!secondBack&&!waking&&!startedInMenu&&!second.action)buildSnowman(1);
+    secondBack=!!second.back;
     if((action||back)&&!padPressed&&!waking){
-      if(back){walk.cancel();const dialog=activeDialog();if(dialog)closeModal(dialog.id);else leaveTownMap();}
+      if(back){walk.cancel();const dialog=activeDialog();if(dialog)closeModal(dialog.id);else if(!buildSnowman(0))leaveTownMap();}
       else if($('activity-dialog').open)activities.input('select');
       else if(modalOpen())activateMenuControl();
       else if(!modalOpen())inspect();
@@ -947,6 +957,7 @@
       if(modalOpen()&&(k==='enter'||k==='e')&&!e.repeat){e.preventDefault();activateMenuControl();return;}
       if(e.target.matches('input,select,textarea')||modalOpen())return;
       if(k==='u'&&!e.repeat&&useShovel(1)){e.preventDefault();return;}
+      if((k==='b'||k==='o')&&!e.repeat&&buildSnowman(k==='b'?0:1)){e.preventDefault();return;}
       if(movement.has(k)){e.preventDefault();keys.add(k);}if((k==='enter'||k==='e')&&!e.repeat&&!e.target.closest('button')){e.preventDefault();inspect();}});
     addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{walk.cancel();keys.clear();drag=null;canvas.classList.remove('dragging');});document.addEventListener('visibilitychange',()=>{if(document.hidden){walk.cancel();keys.clear();}});
     canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y};camera.follow=false;canvas.classList.add('dragging');updateCameraLabel();});

@@ -247,7 +247,7 @@ class InputGuard:
             self._clear_play()
 
     def step(self, mode):
-        if mode not in ('block', 'release', 'bypass'):
+        if mode not in ('block', 'home', 'release', 'bypass'):
             raise ValueError('Invalid controller input guard mode')
         with self.lock:
             try:
@@ -260,14 +260,17 @@ class InputGuard:
                 for path, (handle, target) in list(self.handles.items()):
                     if targets.get(path) != target or not self.backend.alive(handle, target):
                         self._close(path)
-                if mode == 'block' or self.state != 'released':
+                if mode in ('block', 'home') or self.state != 'released':
                     for path, target in targets.items():
                         if path not in self.handles:
                             self.handles[path] = (self.backend.grab(target), target)
                 for handle, _ in self.handles.values():
                     self.backend.drain(handle)
-                if mode == 'block':
-                    self.state, self.neutral_since = 'blocked', None
+                if mode in ('block', 'home'):
+                    # HomePads reads current values via ioctl while this handle
+                    # keeps the same button events out of EmulationStation.
+                    self.state = 'home' if mode == 'home' else 'blocked'
+                    self.neutral_since = None
                 elif self.handles:
                     if all(self.backend.neutral(handle) for handle, _ in self.handles.values()):
                         if self.neutral_since is None:
@@ -297,7 +300,7 @@ class InputGuard:
         with self.lock:
             fresh = self.updated is not None and self.clock() - self.updated <= 1
             return {'state': self.state if fresh else 'starting', 'grabbed': len(self.handles),
-                    'ready': fresh and self.state in ('blocked', 'released') and not self.error,
+                    'ready': fresh and self.state in ('blocked', 'home', 'released') and not self.error,
                     'error': self.error}
 
     def play_snapshot(self):

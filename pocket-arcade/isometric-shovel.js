@@ -14,20 +14,20 @@
 
   function terrain(allowed=()=>true){
     const tiles=new Map();
-    let visible=[];
+    let visible=[],bed=BASE,pending=0;
     function tile(i,j,write){
       const u=floor(i/SIDE),v=floor(j/SIDE),id=key(u,v);
       let b=tiles.get(id);
       if(!b&&write){
         if(tiles.size===CAP)tiles.delete(tiles.keys().next().value);
-        b={u,v,x:u*SPAN,y:v*SPAN,dirty:true,depth:new Float32Array(SIDE*SIDE).fill(BASE),
+        b={u,v,x:u*SPAN,y:v*SPAN,dirty:true,depth:new Float32Array(SIDE*SIDE).fill(bed),
           open:new Int8Array(SIDE*SIDE)};
         tiles.set(id,b);
       }
       return b;
     }
     const index=(i,j)=>(i&31)+(j&31)*SIDE;
-    function read(i,j){return tile(i,j)?.depth[index(i,j)]??BASE;}
+    function read(i,j){return tile(i,j)?.depth[index(i,j)]??bed;}
     function open(i,j){
       const b=tile(i,j,true),k=index(i,j);
       if(!b.open[k])b.open[k]=allowed((i+.5)/R,(j+.5)/R)?1:-1;
@@ -73,7 +73,7 @@
         const reverse=pass%2;
         for(let n=34;n<a.length-34;n++){
           const k=reverse?a.length-n-1:n;
-          if(!free[k]||a[k]<=BASE+.005||k%33===0||k%33===32)continue;
+          if(!free[k]||a[k]<=bed+.005||k%33===0||k%33===32)continue;
           let lowest=k,biggest=0;
           for(let d=0;d<8;d++){
             const j=k+offsets[d];
@@ -82,7 +82,7 @@
             if(rise>biggest){biggest=rise;lowest=j;}
           }
           if(biggest>.001){
-            const move=min(a[k]-BASE,biggest*.47);
+            const move=min(a[k]-bed,biggest*.47);
             a[k]-=move;a[lowest]+=move;
           }
         }
@@ -95,6 +95,87 @@
       }
       for(let k=0;k<a.length;k++)if(a[k]!==before[k])set(left+k%33,top+floor(k/33),a[k]);
       return load/(R*R);
+    }
+
+    // Fresh flakes raise the undisturbed bed as well as filling low spots.
+    // Work in thin layers so an idle street can reuse its cached meshes.
+    function accumulate(seconds){
+      if(!(seconds>0&&Number.isFinite(seconds)))return false;
+      pending+=seconds;
+      const layers=floor(pending/3);
+      if(!layers)return false;
+      pending-=3*layers;
+      const fresh=layers*.015,previous=bed;
+      bed=min(.5,bed+fresh);
+      for(const b of tiles.values()){
+        let changed=false;
+        for(let k=0;k<b.depth.length;k++){
+          const h=b.depth[k];
+          // Wind gradually softens older banks once the ground is full.
+          const next=h<=previous+.0001?min(bed,h+fresh):max(bed,min(1.79,h+bed-previous-(fresh-bed+previous)*.35));
+          b.depth[k]=next;
+          if(abs(next-bed)>.0001)changed=true;
+        }
+        b.changed=changed;b.dirty=true;
+      }
+      return true;
+    }
+
+    // One short strip at the truck's cutting edge. A tilted blade sends
+    // most material to the right. A full shoulder leaves slush on the road.
+    const cuts=[],shoulders=[];
+    function plow(x,y,dx,dy,half){
+      const reach=ceil((half+.94)*R),u=floor(x*R),v=floor(y*R);
+      cuts.length=shoulders.length=0;
+      let load=0,room=0;
+      for(let j=v-reach;j<=v+reach;j++)for(let i=u-reach;i<=u+reach;i++){
+        const a=(i+.5)/R-x,b=(j+.5)/R-y,side=b*dx-a*dy;
+        const along=a*dx+b*dy+.16*side;
+        if(along>.04||along<-.21||abs(side)>half+.9||!open(i,j))continue;
+        const h=read(i,j);
+        if(abs(side)<=half){
+          if(h>.012){cuts.push(i,j,h-.012);load+=h-.012;}
+        }else{
+          const t=(abs(side)-half)/.9;
+          const cap=max(0,bed+(side>0?1.18:.84)*(1-t*t)-h);
+          if(cap){shoulders.push(i,j,cap);room+=cap;}
+        }
+      }
+      const moved=min(room,load);
+      if(!moved)return 0;
+      for(let k=0;k<cuts.length;k+=3){
+        const i=cuts[k],j=cuts[k+1];
+        set(i,j,read(i,j)-cuts[k+2]*moved/load);
+      }
+      for(let k=0;k<shoulders.length;k+=3){
+        const i=shoulders[k],j=shoulders[k+1];
+        set(i,j,read(i,j)+shoulders[k+2]*moved/room);
+      }
+      return moved/R/R;
+    }
+
+    // Gather loose snow around the build spot, favoring raised banks.
+    // An incomplete scoop costs nothing.
+    function pack(x,y,volume){
+      const cells=[],u=floor(x*R),v=floor(y*R);
+      let available=0;
+      for(let j=v-10;j<=v+10;j++)for(let i=u-10;i<=u+10;i++){
+        const r=hypot((i+.5)/R-x,(j+.5)/R-y);
+        if(r>1.21||!open(i,j))continue;
+        const h=read(i,j);
+        if(h<=.001)continue;
+        cells.push({i,j,h,score:h-r*.36});available+=h;
+      }
+      let need=volume*R*R;
+      if(available<need)return false;
+      cells.sort((a,b)=>b.score-a.score);
+      for(const {i,j,h} of cells){
+        const amount=min(h,need);
+        set(i,j,h-amount);
+        need-=amount;
+        if(need<1e-6)break;
+      }
+      return true;
     }
 
     // Cache a short mesh for each touched patch. Raising a ground point in
@@ -116,14 +197,14 @@
         const k=y*35+x;
         const h=(grid[k]+grid[k+1]+grid[k+35]+grid[k+36])*.25;
         const ripple=sin((x+ox)*1.1+(y+oy)*.27)+cos((y+oy)*.63-(x+ox)*.35);
-        const rough=min(1,abs(h-BASE)*9)*ripple;
-        corners[y*33+x]=min(pad-2,(h-BASE)*R*px*.87+rough);
+        const rough=min(1,abs(h-bed)*9)*ripple;
+        corners[y*33+x]=min(pad-2,(h-bed)*R*px*.87+rough);
       }
       for(let y=0;y<SIDE;y++){
         let start=-1;
         for(let x=0;x<=SIDE;x++){
           const k=(y+1)*35+x+1;
-          if(x<SIDE&&grid[k]<.075){if(start<0)start=x;}
+          if(x<SIDE&&grid[k]<bed*.8){if(start<0)start=x;}
           else if(start>=0){
             holes.rect(b.x+start/R,b.y+y/R,(x-start)/R,1/R);
             start=-1;
@@ -133,7 +214,14 @@
       for(let d=0;d<SIDE*2-1;d++)for(let x=max(0,d-SIDE+1);x<=min(d,SIDE-1);x++){
         const y=d-x,k=(y+1)*35+x+1,n=y*33+x;
         const h=grid[k],l=corners[n],r=corners[n+1],p=corners[n+33],q=corners[n+34];
-        if(h<.075||max(abs(l),abs(r),abs(p),abs(q))<.05)continue;
+        if(h<bed*.8){
+          if(h>.015){
+            c.fillStyle='rgba(222,239,251,'+min(.96,h/bed*1.15)+')';
+            c.fillRect(pad+x*px,pad+y*px,px,px);
+          }
+          continue;
+        }
+        if(max(abs(l),abs(r),abs(p),abs(q))<.05)continue;
         const X=pad+x*px,Y=pad+y*px;
         const light=(q-l)*.034+(p-r)*.029;
         const grain=((x*131+y*79+x*y*11)%31)/530;
@@ -141,7 +229,7 @@
         c.beginPath();c.moveTo(X-l,Y-l);c.lineTo(X+px-r,Y-r);
         c.lineTo(X+px-q,Y+px-q);c.lineTo(X-p,Y+px-p);c.closePath();
         c.fillStyle=c.strokeStyle=color;c.lineWidth=1.12;c.fill();c.stroke();
-        if(h>BASE+.04&&grain>.015){
+        if(h>bed+.04&&grain>.015){
           // Small clumps break the regular cell edges of the bank.
           const cx=X+px*.5-(l+r+p+q)*.25+2.8*sin(y*5+x*46),cy=Y+px*.5-(l+r+p+q)*.25+3*cos(y*19-x*16);
           const rad=2.6+grain*65;
@@ -174,13 +262,14 @@
       }
     }
     function stats(){
-      let cleared=0,piled=0,peak=BASE;
+      const level=Math.fround(bed);
+      let cleared=0,piled=0,peak=bed;
       for(const b of tiles.values())for(const h of b.depth){
-        cleared+=max(0,BASE-h);piled+=max(0,h-BASE);peak=max(peak,h);
+        cleared+=max(0,level-h);piled+=max(0,h-level);peak=max(peak,h);
       }
       return {cleared:cleared/R/R,piled:piled/R/R,peak,patches:tiles.size};
     }
-    return {push,draw,banks,stats,at:(x,y)=>read(floor(x*R),floor(y*R)),clear(){tiles.clear();visible=[];}};
+    return {push,plow,pack,accumulate,draw,banks,stats,get bed(){return bed;},at:(x,y)=>read(floor(x*R),floor(y*R)),clear(){tiles.clear();visible=[];bed=BASE;pending=0;}};
   }
 
   const sites=[
@@ -199,7 +288,7 @@
     const changes=new Map(),carried=[null,null];
     let enabled=false,outside=false,still=false,outer=[],revision=0;
     function reset(){
-      carried.fill(null);changes.clear();snow.clear();outer=[];enabled=outside=false;revision++;
+      carried.fill(null);changes.clear();snow.clear();snowmen.length=0;outer=[];enabled=outside=false;revision++;
     }
     function candidates(visit){
       for(const list of [tools,outer])for(const s of list)if(!changes.has(s.id))visit(s);
@@ -242,8 +331,9 @@
       changes.set(tool.id,null);revision++;
       return true;
     }
-    function update(covered,reduced){
+    function update(covered,reduced,fallSeconds=0){
       if(!covered){if(enabled)reset();return;}
+      if(snow.accumulate(fallSeconds))revision++;
       still=reduced;enabled=true;outside=world.area==='street';
       for(let i=0;i<2;i++){
         const a=carried[i];if(!a)continue;
@@ -317,8 +407,68 @@
       line(.047,'#96b3ca',point(-.13,0,.31),point(-.18,0,.49));
       g.restore();
     }
-    function actors(list,scene,depth){
+    const snowmen=[];
+    const costs=[.45,.263,.127];
+    function unfinished(p){
+      let best=null,r=2.05;
+      for(const m of snowmen)if(m.stage<3){
+        const d=hypot(m.x-p.x,m.y-p.y);
+        if(d<r){r=d;best=m;}
+      }
+      return best;
+    }
+    function buildHint(i){
+      const p=world.visitors[i],m=unfinished(p);
+      if(m)return m.stage===1?'Add body':'Add head';
+      return snowmen.some(m=>hypot(m.x-p.x,m.y-p.y)<1.6)?'Build another':'Start snowman';
+    }
+    function build(i=0){
+      const tool=carried[i],p=world.visitors?.[i];
+      if(!outside||!tool||!p)return null;
+      let m=unfinished(p);
+      if(!m){
+        // Try the blade first, then either shoulder when beside a wall.
+        for(const angle of [0,.72,-.72,1.48,-1.48,Math.PI]){
+          const x=p.x+1.32*(tool.dx*cos(angle)-tool.dy*sin(angle));
+          const y=p.y+1.32*(tool.dy*cos(angle)+tool.dx*sin(angle));
+          if(!allowed(x,y)||!world.canOccupy(x,y,.59,'street')||
+            world.nearbyDoor?.({x,y})||snowmen.some(other=>hypot(x-other.x,y-other.y)<1.45))continue;
+          m={x,y,stage:0};break;
+        }
+        if(!m)return 'Find an open spot in the snow';
+      }
+      if(!snow.pack(m.x,m.y,costs[m.stage]))return 'Push more snow here with your shovel';
+      if(!m.stage){
+        if(snowmen.length>=32)snowmen.shift();
+        snowmen.push(m);
+      }
+      m.stage++;
+      if(!still)puff(m.x+.56,m.y,0,1,14,0);
+      revision++;
+      return ['Snowman base packed','Twig arms in place','Snowman complete!'][m.stage-1];
+    }
+    function drawSnowman(m,image){
+      const s=getScale()*.78,[u,v]=project(m.x,m.y);
+      g.save();
+      const behind=world.visitors.some(p=>{
+        const x=m.x-p.x,y=m.y-p.y;
+        return abs(x-y)<1.14&&x+y>0&&x+y<m.stage*1.45;
+      });
+      if(behind)g.globalAlpha=.45;
+      g.fillStyle='#32558c61';g.beginPath();
+      g.ellipse(u,v,s*.99,s*.43,0,0,Math.PI*2);g.fill();
+      g.drawImage(image,u-2.05*s,v-3.45*s,4.1*s,4.1*s);
+      g.restore();
+    }
+    function actors(list,scene,depth,images,request){
       if(!outside||getScale()<12)return;
+      if(images&&request){
+        for(let i=1;i<=3;i++)request('isometric-assets/town/snowman-'+i+'.webp');
+        for(const m of snowmen){
+          const image=images.get('isometric-assets/town/snowman-'+m.stage+'.webp');
+          if(image)list.push({depth:depth(m),draw:()=>drawSnowman(m,image)});
+        }
+      }
       outer=scene.tiles.map(b=>({id:b.i+','+b.j,x:b.x+16.15,y:b.y+10.62}));
       const s=getScale();
       candidates(o=>{
@@ -344,7 +494,7 @@
       }
       g.restore();
     }
-    return {snow,nearby,actors,toggle,reset,update,boots,held:i=>!!carried[i],get revision(){return revision;}};
+    return {snow,snowmen,build,buildHint,nearby,actors,toggle,reset,update,boots,held:i=>!!carried[i],get revision(){return revision;}};
   }
   const api={create,terrain,sites,BASE};
   if(typeof module==='object'&&module.exports)module.exports=api;

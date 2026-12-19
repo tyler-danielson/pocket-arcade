@@ -213,16 +213,36 @@ class AgentGuardTests(unittest.TestCase):
         self.body = {'epoch': 'e' * 32, 'revision': 1, 'enabled': True, 'allowed': ['g'],
                      'context': {'kind': 'profile', 'target': 'kid'}}
 
-    def test_home_browsing_releases_controls_without_launch_permission(self):
+    def test_home_browsing_isolates_both_pads_without_launch_permission(self):
         self.agent.home = Mock()
         self.agent.home.browsing.return_value = True
-        self.assertEqual(self.agent.input_mode(), 'release')
+        self.agent.step_input_guard()
+        self.now += .2
+        state = self.agent.step_input_guard()
+        self.assertEqual(state['grabbed'], 2, 'ES must not receive the home button press')
+        self.assertTrue(state['ready'])
         self.assertFalse(self.agent.permission('g'))
         self.agent.home.browsing.return_value = False
         self.assertEqual(self.agent.input_mode(), 'block')
         self.agent.home.browsing.return_value = True
         self.agent.transitioning = True
         self.assertEqual(self.agent.input_mode(), 'block')
+
+    def test_home_holds_pads_through_unlock_until_game_registers(self):
+        self.agent.home = Mock()
+        self.agent.home.browsing.return_value = True
+        self.agent.step_input_guard()
+        self.now += .2
+        self.agent.sync(self.body)
+        self.agent.applied = [self.body['epoch'], 1]
+        self.assertEqual(self.agent.step_input_guard()['grabbed'], 2)
+        self.assertTrue(self.agent.permission('g'))
+        self.assertEqual(self.agent.status()['applied'], self.agent.applied)
+        self.assertFalse(self.agent.permission('other'))
+        self.agent.registered = {'game': 'g'}
+        self.assertEqual(self.agent.step_input_guard()['grabbed'], 0)
+        self.agent.registered = None
+        self.assertEqual(self.agent.step_input_guard()['grabbed'], 2)
 
     def test_startup_and_transition_block_until_valid_applied_unlock(self):
         self.assertEqual(self.agent.input_mode(), 'block')

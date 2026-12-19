@@ -199,7 +199,8 @@ function controls(live=null) {
   const read=vm.runInNewContext(actual+'\ngamepadInput', {
     live,ArcadePlayers:require('./isometric-players.js'),navigator:{getGamepads:()=>pads},
     modalOpen:()=>false,keys:new Set(),tour,performance:{now:()=>451},
-    padPressed:false,shovelButton:false,useShovel:i=>actions.push('shovel '+i),
+    padPressed:false,shovelButton:false,secondBack:false,useShovel:i=>actions.push('shovel '+i),
+    buildSnowman:i=>{actions.push('build '+i);return false;},
     padMenuDirection:'', $:()=>({open:false}),inspect:()=>actions.push('select'),
     walk:{cancel:()=>actions.push('cancel')},activeDialog:()=>null,leaveTownMap:()=>actions.push('back')
   });
@@ -348,6 +349,16 @@ test('Sunset overnight reconnect: ignore stuck js0 down and preserve both physic
   physical=[null,{axes:[1,0],buttons:[]}];
   assert.deepEqual([...read()],[0,0,1,0]);
   assert.deepEqual(actions,[]);
+});
+
+test('both players get one build action per Back press, including a held button',()=>{
+  const {pads,read,actions}=controls();
+  for(const pad of pads)pad.buttons[1].pressed=true;
+  read();read();read();
+  assert.deepEqual(actions.filter(x=>x.startsWith('build')),['build 1','build 0']);
+  for(const pad of pads)pad.buttons[1].pressed=false;
+  read();pads[1].buttons[1].pressed=true;read();
+  assert.equal(actions.at(-1),'build 1');
 });
 
 test('a disconnected or stalled physical feed cannot leave a stick or button held',()=>{

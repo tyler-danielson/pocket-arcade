@@ -149,6 +149,7 @@
 
   function create({g,project,getScale,world={}}){
     const tools=shovelKit.create({g,project,getScale,world,puff});
+    const blades=new WeakMap();
     const map=field(),powder=[];
     let history=new WeakMap(),time=0,active=false,falling=false,pattern,flakes;
     function visible(x,y,pad){
@@ -159,9 +160,11 @@
       history=new WeakMap();powder.length=0;map.clear();tools.reset();active=false;
     }
     function tick(now,outdoors,covered,snowing,reduced){
-      tools.update(covered,reduced);
+      const dt=covered&&snowing&&falling?max(0,now-time):0;
+      tools.update(covered,reduced,dt);
+      falling=covered&&snowing;
       if(!covered){if(active||map.size)reset();return;}
-      falling=snowing;time=now;
+      time=now;
       const moving=outdoors&&!reduced&&getScale()>=14;
       if(!moving&&active){history=new WeakMap();powder.length=0;}
       active=moving;
@@ -203,6 +206,29 @@
         }
       }else{a.x=p.x;a.y=p.y;}
     }
+    // Sweep at the moldboard, including the outside tip on bends. A fresh
+    // sample after teleporting or returning from indoors never cuts a chord.
+    function plow(car){
+      const {dx,dy}=car.pos,reach=2.95*car.size,half=1.71*car.size;
+      const x=car.pos.x+dx*reach,y=car.pos.y+dy*reach;
+      if(!visible(x,y,half+2))return;
+      const a=blades.get(car),d=a?Math.hypot(x-a.x,y-a.y):0;
+      if(a&&time-a.t<.3&&d<2.4){
+        if(d<.1)return;
+        const n=Math.ceil((d+half*Math.hypot(dx-a.dx,dy-a.dy))/.14);
+        let moved=0;
+        for(let k=1;k<=n;k++){
+          const f=k/n,u=a.dx+(dx-a.dx)*f,v=a.dy+(dy-a.dy)*f,r=Math.hypot(u,v);
+          if(r>.5)moved+=tools.snow.plow(a.x+(x-a.x)*f,a.y+(y-a.y)*f,u/r,v/r,half);
+        }
+        if(moved>.006){
+          for(const side of [-1,1]){
+            puff(x-side*half*dy,y+side*half*dx,-dx,-dy,side>0?7:3,-side);
+          }
+        }
+      }
+      blades.set(car,{x,y,dx,dy,t:time});
+    }
     function wheels(car){
       const {x,y,dx,dy}=car.pos;
       if(!visible(x,y,car.half+car.width+1))return;
@@ -230,7 +256,10 @@
     function follow(actors,lines){
       if(!active)return;
       for(const {item} of actors)if(item&&typeof item.moving==='boolean')step(item);
-      for(const route of lines)for(const car of route.vehicles)wheels(car);
+      for(const route of lines)for(const car of route.vehicles){
+        if(car.plow)plow(car);
+        wheels(car);
+      }
     }
     function ground(mask,drifts){
       const s=getScale();
@@ -243,7 +272,7 @@
       if(mask)mask(x,y,r);
       tools.snow.draw(g,x,y,r,()=>{
         g.save();g.scale(1/32,1/32);g.fillStyle=pattern;
-        g.globalAlpha=clamp((s-8)/12)*(falling?1:.92);
+        g.globalAlpha=clamp((s-8)/12)*(.87+.13*clamp((tools.snow.bed-.32)/.18));
         g.fillRect((x-r)*32,(y-r)*32,64*r,64*r);g.restore();
         drifts();
         if(active)map.draw(g,visible);
