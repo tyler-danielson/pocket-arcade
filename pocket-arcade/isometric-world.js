@@ -399,7 +399,10 @@
       }
       return true;
     }
-    // Route long kiosk walks back through a local bus stop
+    kioskRides(){
+      return town.village.kioskRides(this.player,this.returnStop);
+    }
+    // Route long cabinet walks back through a local bus stop
     // before asking the short-range pathfinder to cross the historic map.
     villageTransfer(){
       if(!this.villageBlock)return null;

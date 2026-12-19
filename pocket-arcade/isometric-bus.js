@@ -26,16 +26,18 @@
   }
 
   class Ride{
-    constructor(from,route,manual=false,wander=false){
+    constructor(from,route,manual=false,wander=false,order=null){
       this.from=from;this.route=route;this.manual=manual;this.wander=wander;
+      this.order=order;
       this.elapsed=0;this.transferred=false;this.done=false;
     }
+    get guided(){return this.wander||!!this.order;}
     advance(dt,transfer,skip=false){
       if(this.done)return;
       // Waking the cabinet before departure leaves the players at the
       // original stop. A manual ride still supports skipping to its end.
-      if(skip&&this.wander&&!this.transferred){this.done=true;return;}
-      this.elapsed=skip?2*STOP:Math.min(2*STOP,this.elapsed+dt*(this.wander?.76:1));
+      if(skip&&this.guided&&!this.transferred){this.done=true;return;}
+      this.elapsed=skip?2*STOP:Math.min(2*STOP,this.elapsed+dt*(this.guided ? .76 : 1));
       if(!this.transferred&&this.elapsed>=STOP){
         this.transferred=transfer(this.route.to.id);
         if(!this.transferred)this.done=true;
@@ -45,7 +47,7 @@
     get stop(){return this.transferred?this.route.to:this.from;}
     get scene(){
       const frame=pose(this.elapsed);
-      if(this.wander){
+      if(this.guided){
         // Dissolve into and out of the close-up, keeping the bus's own
         // blackout between stops while both passengers are aboard.
         if(!this.transferred&&frame.t<.56)frame.fade=1-ease(frame.t/.56);

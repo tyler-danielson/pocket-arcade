@@ -536,10 +536,14 @@
   function updateCard() {
     if(tour.active){lastCardState='';return;}
     const door=world.nearbyDoor(),bus=world.nearbyBus(),station=world.nearbyStation(),activity=world.nearbyActivity();
+    const leg=bus&&walk.walking&&walk.waypoint;
+    const transit=bus&&walk.walking&&(leg?.shelter===bus.id?
+      (walk.waited?'Waiting for the bus · '+leg.title:'Meeting at '+bus.name):
+      leg?.arrival?'Arrived · '+bus.name:'Continuing on foot');
     const winter=world.area==='street'&&townZoom===null&&seasons.covered&&!door&&!bus;
     const shovel=winter&&(shovels.held(0)?'Drop shovel · BACK / B  '+shovels.buildHint(0):shovels.nearby()?'Pick up snow shovel':'');
     const tool=shovel||(winter&&snowballs.hint());
-    const state=[tool,previews.frame(near?.id),world.area,bus?.id,door?.destination,activity?.id,station?.systemId,near?.id||'',nearTicket?.id||'',camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,width,height,modalOpen(),accessRevision].join('|');
+    const state=[tool,transit,previews.frame(near?.id),world.area,bus?.id,door?.destination,activity?.id,station?.systemId,near?.id||'',nearTicket?.id||'',camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,width,height,modalOpen(),accessRevision].join('|');
     if(state===lastCardState)return;lastCardState=state;
     $('place-hint').hidden=(!tool&&!bus&&!door&&!station&&!activity)||modalOpen();
     if(door){neighborhood.preload();neighborhood.prepareVenue(ArcadeTown.venues[door.destination]);neighborhood.prepareFloor(world.home.floors[door.destination]);}
@@ -550,7 +554,10 @@
       else hardware.removeAttribute('src');
     }
     $('place-hint').onclick=tool&&!shovel?()=>snowAction(0):inspect;
-    if(tool){
+    if(transit){
+      $('place-hint').querySelector('.action-button').textContent='AUTO';
+      $('place-action').textContent=transit;
+    }else if(tool){
       $('place-hint').querySelector('.action-button').textContent=shovel?'SELECT':'BACK';
       $('place-action').textContent=tool;
     }else if(bus||door||station||activity){
@@ -686,13 +693,15 @@
     $('house-dialog').showModal();$('house-close').focus();
   }
   let ride=null;
+  const canAnimateBus=()=>!reducedMotion&&ArcadeBus.assets.every(src=>images.get(src));
+  walk.canRide=canAnimateBus;
   function busArrival(){
     near=nearTicket=null;lastRoomId=null;
     lastMapState=lastCardState=paintedState='';
     recenter(true);updateRoom();
   }
   function transferBus(id){
-    if(!world.rideBus(id,{wander:!!ride?.wander}))return false;
+    if(!world.rideBus(id,{wander:!!ride?.guided}))return false;
     busArrival();
     return true;
   }
@@ -700,14 +709,15 @@
     if(ride)return false;
     const from=world.nearbyBus(),route=world.busRoutes().find(r=>r.to.id===id);
     if(!from||!route||!world.canOccupy(route.to.landing.x,route.to.landing.y))return false;
-    if(reducedMotion||!ArcadeBus.assets.every(src=>images.get(src))){
-      if(tour.active)return false;
+    const order=!manual&&walk.waypoint?.shelter?walk.request:null;
+    if(!canAnimateBus()){
+      if(tour.active||order)return false;
       const moved=transferBus(id);
       if(manual&&moved)toast('Arrived at '+route.to.name);
       return moved;
     }
     keys.clear();drag=null;canvas.classList.remove('dragging');
-    ride=new ArcadeBus.Ride(from,route,manual,tour.active);
+    ride=new ArcadeBus.Ride(from,route,manual,tour.active,order);
     ride.before=sceneCopy();
     $('arcade').classList.add('bus-riding');
     return true;
@@ -721,7 +731,12 @@
     if(tour.active&&[primary,secondary].some(p=>p.x||p.y||p.anyButton)){
       tour.interrupt(performance.now());ride.skip=true;
     }
-    const interrupted=ride.wander&&(!tour.active||ride.skip);
+    // A stopped or replaced kiosk order must never transfer the new walk
+    // to the old destination. Once the bus has arrived, resume there.
+    if(ride.order&&[primary,secondary].some(p=>p.x||p.y||p.back))ride.skip=true;
+    if(ride.order&&ride.order===walk.request&&ride.skip)walk.cancel();
+    const interrupted=ride.wander&&(!tour.active||ride.skip)||
+      !!ride.order&&(!walk.walking||ride.order!==walk.request);
     ride.advance(dt,transferBus,interrupted||ride.skip||(primary.back&&!padPressed));
     padPressed=primary.back||primary.action;
     if(ride.done){
@@ -997,7 +1012,7 @@
     addEventListener('keydown',e=>{
       const now=performance.now();
       if(ride){
-        if(tour.active||e.key==='Escape'||e.key==='Backspace')ride.skip=true;
+        if(tour.active||(ride.order&&movement.has(e.key.toLowerCase()))||e.key==='Escape'||e.key==='Backspace')ride.skip=true;
         tour.interrupt(now);e.preventDefault();e.stopImmediatePropagation();return;
       }
       if((tour.active||now<tour.wakeUntil)&&!movement.has(e.key.toLowerCase())){

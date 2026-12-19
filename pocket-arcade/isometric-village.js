@@ -133,7 +133,7 @@
       const j=5+(i%2?0:1);
       return block(i,j).bus;
     }
-    function routes(from,back){
+    function routes(from,back,exploring=true){
       const list=[];
       function add(to,title,subtitle,code,color){
         if(from.id!==to.id)list.push({to,title,subtitle,code,color});
@@ -143,9 +143,31 @@
       add(center,'Arcade Village','Maple Street · Main arcade','#03','#6de6dc');
       if(from.route!=='village'&&back&&back.id!==center.id)
         add(back,'Return to '+back.name,'Arcade Village · Previous stop','↩','#ffd375');
-      else if(from.route==='village')
+      else if(exploring&&from.route==='village')
         add(explore(from),'Explore the village','Ride to a new neighborhood','+','#ffd375');
       return list;
+    }
+    function rideLegs(stop,route,point){
+      return [
+        {point,shelter:stop.id,to:route.to.id,name:stop.name,title:route.title,pause:3},
+        {point:route.to.landing,arrival:true,name:route.to.name,title:route.title,pause:1.6}
+      ];
+    }
+    // Only offer scheduled routes. The open-ended exploration ride cannot
+    // guarantee a stop near the selected building.
+    function kioskRides(origin,back){
+      const pickups=at(origin.x,origin.y)?[closest(origin)]:stops;
+      const rides=[];
+      for(const stop of pickups){
+        const point={x:stop.x+.45,y:stop.landing.y};
+        for(const route of routes(stop,back,false)){
+          if(!stops.includes(route.to))continue;
+          const legs=rideLegs(stop,route,point);
+          legs[0].companion={x:stop.x-.55,y:point.y};
+          rides.push(legs);
+        }
+      }
+      return rides;
     }
     // Plan from block addresses, so choosing a walk never fills the cache
     // with distant scenery. A block without a stop borders one with a stop.
@@ -173,8 +195,7 @@
       const look=(b,k)=>({point:{x:b.lots[k].x,y:b.y+10.62},name:b.name,pause});
       return [
         look(first,1),look(last,fromRight?2:0),
-        {point,shelter:stop.id,to:route.to.id,name:stop.name,title:route.title,pause:3},
-        {point:route.to.landing,arrival:true,name:route.to.name,title:route.title,pause:1.6}
+        ...rideLegs(stop,route,point)
       ];
     }
     // A tour can start arbitrarily far out in the generated village. Give the
@@ -214,7 +235,7 @@
       b.chart={x,y,floors};
       return b.chart;
     }
-    return {at,block,around,closest,nearby,routes,tourRoute,walkLeg,chart,get size(){return cache.size;}};
+    return {at,block,around,closest,nearby,routes,kioskRides,tourRoute,walkLeg,chart,get size(){return cache.size;}};
   }
 
   // Draw only blocks in the camera's isometric footprint. At overview

@@ -3,9 +3,10 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {Ride,pose,view,STOP}=require('./isometric-bus.js');
 const {World}=require('./isometric-world.js');
-const {CabinetWalk}=require('./isometric-follow.js');
+const {CabinetWalk,Follower}=require('./isometric-follow.js');
 const {center,stops}=require('./isometric-village.js');
 const {village}=require('./isometric-town.js');
+const traffic=require('./isometric-traffic.js');
 
 function at(stop){
   const w=new World({systems:[{id:'arcade',name:'Arcade'}],
@@ -113,4 +114,110 @@ test('a guided walk waits for the shuttle before resuming from the destination',
   assert.equal(starts,1);assert.ok(ride.done&&ride.transferred);
   assert.equal(walk.request.status,'arrived');
   assert.equal(w.nearby().id,'one');
+});
+
+function mapWalk(w){
+  const walk=new CabinetWalk(w),town=require('./isometric-town.js');
+  const roads=traffic.mainLines(),grid=require('./isometric-signals.js').sideStreets();
+  walk.streets=traffic.streets(roads,grid,village,town.sidewalk,new Map());
+  return {walk,roads,grid};
+}
+test('map routes compare the walks to and from the bus, including sidewalk detours',()=>{
+  const w=at(center),{walk}=mapWalk(w);
+  function plan(location){
+    walk.accept({id:'route-'+location,mode:'walk',location});
+    for(let n=0;n<1200;n++){
+      walk.step(0,0,.05,()=>assert.fail('still planning'));
+      if(!walk.search)break;
+    }
+    assert.ok(!walk.search&&walk.walking);
+    return walk.waypoint;
+  }
+  for(const id of ['home','pizza','clock','court'])assert.equal(plan(id),null,id);
+  const park=plan('fields');
+  assert.equal(park.shelter,center.id);
+  assert.equal(park.to,'south');
+  assert.equal(plan('splash').to,'north');
+  // Near the park the closest shelter is on the other side of a long
+  // road. Boarding at the boardwalk avoids the long walk around it.
+  Object.assign(w.player,{x:2.39,y:63.24});w.rejoinPlayer2();
+  assert.equal(village.closest(w.player).id,'south');
+  const detour=plan('fields');
+  assert.equal(detour.shelter,'pier');
+  assert.equal(detour.to,'south');
+});
+
+test('Walk To leaves the arcade, meets at the shelter, rides once and finishes on foot',()=>{
+  const w=at(center),{walk,roads,grid}=mapWalk(w),follower=new Follower(w);
+  assert.ok(w.jumpTo('underground:hall'));
+  const order={id:'map-fields',mode:'walk',location:'fields'};
+  assert.ok(walk.accept(order));
+  const request=walk.request,dt=.05;
+  let ride=null,wait=0,rides=0,transfers=0,lastWalk=0;
+  function board(id){
+    assert.equal(w.nearbyBus().id,'center');
+    assert.equal(w.nearbyBus(w.player2).id,'center');
+    assert.ok(w.together&&w.visitors.every(p=>!p.moving));
+    assert.ok(wait>=2.99);
+    assert.equal(id,'south');
+    ride=new Ride(w.nearbyBus(),w.busRoutes().find(r=>r.to.id===id),false,false,request);
+    rides++;
+    return true;
+  }
+  for(let i=0;i<2600&&walk.walking;i++){
+    assert.equal(walk.request,request);
+    assert.equal(walk.accept(order),false);
+    if(ride){
+      ride.advance(dt,id=>{
+        assert.ok(ride.scene.riders.every(p=>!p.visible));
+        transfers++;
+        return w.rideBus(id,{wander:ride.guided});
+      });
+      if(ride.done){
+        assert.ok(ride.transferred&&walk.waypoint.arrival);
+        assert.ok(w.visitors.every(p=>w.nearbyBus(p)?.id==='south'));
+        ride=null;
+      }
+      continue;
+    }
+    const before={...w.player};
+    walk.step(0,0,dt,board);
+    if(ride)continue;
+    follower.step(0,0,dt,{route:walk});
+    if(walk.waypoint?.shelter&&walk.waited>0){
+      assert.ok(w.together&&w.visitors.every(p=>!p.moving&&w.nearbyBus(p)?.id==='center'));
+      wait+=dt;
+    }
+    if(transfers)lastWalk+=Math.hypot(w.player.x-before.x,w.player.y-before.y);
+    for(const r of [...roads,grid])traffic.advance(r,dt,w.visitors);
+  }
+  assert.equal(rides,1);assert.equal(transfers,1);
+  assert.ok(lastWalk>5);
+  assert.equal(request.status,'arrived');
+  assert.equal(w.townLocation,'fields');
+});
+
+test('map trips keep walking without an animated shuttle, and Jump To bypasses planning',()=>{
+  const w=at(center),walk=new CabinetWalk(w),noBus=()=>assert.fail('unexpected ride');
+  walk.canRide=()=>false;
+  walk.accept({id:'walk',mode:'walk',location:'fields'});
+  for(let i=0;i<2400&&walk.walking;i++)walk.step(0,0,.05,noBus);
+  assert.equal(walk.request.status,'arrived');
+  assert.equal(w.townLocation,'fields');
+  w.kioskRides=()=>assert.fail('unexpected bus plan');
+  walk.accept({id:'jump',mode:'jump',location:'arcade'});
+  walk.step(0,0,.05,noBus);
+  assert.equal(walk.request.status,'arrived');assert.equal(w.area,'arcade');
+});
+
+test('stopping an automated kiosk ride never transfers the visitors a second time',()=>{
+  for(const arrived of [false,true]){
+    const w=at(center),ride=new Ride(center,w.busRoutes()[0],false,false,{id:'map'});
+    let transfers=0;
+    const move=id=>{transfers++;return w.rideBus(id,{wander:true});};
+    while(ride.elapsed<(arrived?STOP+1:1))ride.advance(.05,move);
+    ride.advance(.05,move,true);
+    assert.ok(ride.done);assert.equal(transfers,arrived?1:0);
+    assert.equal(w.nearbyBus().id,arrived?ride.route.to.id:center.id);
+  }
 });

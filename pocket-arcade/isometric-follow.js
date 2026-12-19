@@ -5,6 +5,9 @@
   const {WALK_SPEED,PLAYER_RADIUS}=typeof module!=='undefined'&&module.exports?require('./isometric-world.js'):root.ArcadeWorld;
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const STROLL=.62;
+  // Express both thresholds in walking distance so stairs, corners and
+  // marked crossings count toward the route, without predicting red lights.
+  const MIN_TRIP=15*WALK_SPEED,MIN_SAVING=8*WALK_SPEED;
   const crossingSpeed=(a,b,wander)=>Math.max((wander?STROLL:1)*WALK_SPEED,distance(a,b)/3);
   function crossStep(world,p,to,speed,dt){
     const k=Math.max(distance(p,to)*WALK_SPEED/speed,WALK_SPEED*dt);
@@ -82,33 +85,66 @@
       candidates.sort((a,b)=>a.d-b.d);
       return candidates.find(p=>this.clearLine(point,p,NAV_RADIUS,stranded))||candidates.find(p=>this.clearLine(point,p,PLAYER_RADIUS,stranded));
     }
-    begin(start,goal){
+    begin(start,goal,rides=[]){
       const a=this.anchor(start,true),b=this.anchor(goal);if(!a||!b)return null;
+      const links=this.streets?this.crossingEdges(start,goal):new Map();
+      // A bus connects two real sidewalk nodes. Price the walks on either
+      // side with the same graph, even when a nearer stop is across a road.
+      const stops=new Map();
+      for(const trip of rides){
+        const from=trip[0].point,to=trip[1].point;
+        const u=this.anchor(from),v=this.anchor(to);
+        if(!u||!v)continue;
+        const key=u.gx+','+u.gy;
+        const length=distance(u,from)+MIN_SAVING+distance(to,v);
+        if(!links.has(key))links.set(key,[]);
+        links.get(key).push({x:v.gx,y:v.gy,length,trip});
+        const cost=length+distance(v,b);
+        if(cost<(stops.get(key)?.cost??Infinity))stops.set(key,{x:u.gx,y:u.gy,cost});
+      }
+      // Before boarding, the best remaining distance can include one ride.
+      const estimate=(x,y,aboard)=>{
+        let d=Math.hypot(x-b.gx,y-b.gy)*CELL;
+        if(!aboard)for(const s of stops.values()){
+          if(s.cost<d)d=Math.min(d,Math.hypot(x-s.x,y-s.y)*CELL+s.cost);
+        }
+        return d;
+      };
       const key=a.gx+','+a.gy,node={x:a.gx,y:a.gy,key,g:0,f:distance(a,b),parent:null};
       const open=new Heap();open.push(node);
       return {open,cost:new Map([[key,0]]),goal:this.canOccupy(goal.x,goal.y,NAV_RADIUS)?{...goal}:{x:b.x,y:b.y},
-        end:b.gx+','+b.gy,b,visited:0,links:this.streets?this.crossingEdges(start,goal):null};
+        end:b.gx+','+b.gy,visited:0,estimate,links:links.size?links:null,transit:stops.size>0};
     }
     advance(search){
       // Bounded work per animation frame, including when two players are far apart.
       const now=()=>root.performance?.now?.()??Date.now(),start=now();
-      const weight=search.links?1.24:1;
+      const weight=search.links&&!search.transit?1.24:1;
       for(let n=0;n<150&&now()-start<2;n++){
         const node=search.open.pop();if(!node||search.visited>(search.links?125000:60000))return{done:true,path:[]};
         if(node.g!==search.cost.get(node.key))continue;
         if(node.key===search.end){
           const path=[search.goal];
+          let itinerary=null;
           for(let p=node;p;p=p.parent){
+            if(p.trip){
+              // Walk only to the pickup. The animated ride owns the transfer,
+              // and the last walk is planned from the actual landing.
+              itinerary=p.trip;path.length=0;path.push(itinerary[0].point);
+              continue;
+            }
             path.push({x:p.x*CELL,y:p.y*CELL});
             if(p.via)path.push(p.via);
           }
-          return {done:true,path:path.reverse()};
+          return {done:true,path:path.reverse(),itinerary};
         }
-        for(const {x,y,length,via} of search.links?.get(node.key)||[]){
-          const key=x+','+y,g=node.g+length;
+        for(const {x,y,length,via,trip} of search.links?.get(node.key)||[]){
+          if(node.rode&&trip)continue;
+          const key=x+','+y,rode=node.rode||!!trip;
+          const tail=search.estimate(x,y,rode);
+          const g=trip?Math.max(node.g+length,MIN_TRIP-tail):node.g+length;
           if(g>=(search.cost.get(key)??Infinity))continue;
           search.cost.set(key,g);
-          search.open.push({x,y,key,g,via,f:g+Math.hypot(x-search.b.gx,y-search.b.gy)*CELL*weight,parent:node});
+          search.open.push({x,y,key,g,via,trip,rode,f:g+tail*weight,parent:node});
         }
         search.visited++;
         for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
@@ -117,7 +153,7 @@
           const edge=node.key<key?node.key+'|'+key:key+'|'+node.key;
           if(!this.edges.has(edge))this.edges.set(edge,this.shortcut({x:node.x*CELL,y:node.y*CELL},{x:x*CELL,y:y*CELL}));
           if(!this.edges.get(edge))continue;
-          search.cost.set(key,g);search.open.push({x,y,key,g,f:g+Math.hypot(x-search.b.gx,y-search.b.gy)*CELL*weight,parent:node});
+          search.cost.set(key,g);search.open.push({x,y,key,g,rode:node.rode,f:g+search.estimate(x,y,node.rode)*weight,parent:node});
         }
       }
       return{done:false};
@@ -137,9 +173,11 @@
       this.site=order.location&&this.location?.area==='arcade'?order.location:null;
       this.leg=null;
       this.jump=!this.wander&&order.mode==='jump';
-      // Only locally planned tours supply an itinerary. A tablet request
-      // still selects a destination by ID and uses the normal return bus.
-      const transfer=!this.wander&&!this.jump&&!itinerary?this.world.villageTransfer():null;
+      // Map trips are planned on the street, after any stairs and doors.
+      // Never compare an indoor room's coordinates with a street address.
+      const kiosk=!this.wander&&!this.jump&&!itinerary;
+      this.planRide=kiosk&&!!this.location;
+      const transfer=kiosk&&!this.location?this.world.villageTransfer():null;
       this.waypoints=itinerary?itinerary.slice():transfer?[transfer]:[];
       this.waited=0;
       this.cabinet=order.location||order.roomId?null:this.world.cabinets.find(c=>c.id===order.game);
@@ -209,7 +247,24 @@
       // Approach its actual threshold and step out onto the same pavement.
       const destination=door?(this.wander||this.navigation.streets?doorstep(door):door.interact):
         via?.point||this.location?.goal||this.cabinet.interact;
-      if(this.wander&&!this.leg&&world.area==='street'&&!this.path.length&&!this.search)
+      let rides;
+      if(this.planRide&&world.area==='street'){
+        this.planRide=false;
+        if(takeBus&&(!this.canRide||this.canRide())){
+          rides=world.kioskRides();
+          // Generated neighborhoods can be millions of blocks from town.
+          // Keep the search local and compare the return lines by landing.
+          if(world.villageBlock&&distance(p,destination)>80){
+            const total=r=>distance(p,r[0].point)+distance(r[1].point,destination);
+            const best=rides.sort((a,b)=>total(a)-total(b))[0];
+            if(best&&total(best)+MIN_SAVING<=distance(p,destination)){
+              this.waypoints=best;return world.step(0,0,dt);
+            }
+            rides=null;
+          }
+        }
+      }
+      if((this.wander||this.location)&&!this.leg&&world.area==='street'&&!this.path.length&&!this.search)
         this.leg=world.villageWalkLeg(destination);
       const goal=this.leg||destination;
       if(distance(p,goal)<.035){
@@ -219,10 +274,11 @@
             const onFoot=this.wander||!!(this.streets&&door.destination==='street');
             if(world.nearbyDoor()!==door||!world.useDoor(p,{onFoot})){this.request.status='failed';return p;}
           }else{
-            if(this.wander&&via.shelter){
+            if(via.shelter){
               // Don't start the wait or board until both visitors are here.
               p.facing='sw';
-              if(!world.together||world.player2.moving||world.nearbyBus(world.player2)?.id!==via.shelter){
+              if(!world.together||world.player2.moving||world.nearbyBus(world.player2)?.id!==via.shelter||
+                  (via.companion&&distance(world.player2,via.companion)>.05)){
                 this.waited=0;
                 return world.step(0,0,dt);
               }
@@ -234,8 +290,8 @@
               return world.step(0,0,dt);
             }
             if(via.to){
-              if(this.wander){
-                // Only a visible ride may move the tour between stops. When
+              if(via.shelter){
+                // Only a visible ride may move the pair between stops. When
                 // it can't run, omit the arrival pause and continue on foot.
                 if(world.nearbyBus()?.id!==via.shelter||!takeBus?.(via.to)){
                   if(this.waypoints[1]?.arrival)this.waypoints.splice(1,1);
@@ -258,13 +314,14 @@
         return world.step(0,0,dt);
       }
       if(!this.path.length&&!this.search){
-        if(this.navigation.shortcut(p,goal))this.path=[goal];
-        else this.search=this.navigation.begin(p,goal);
+        if((!rides?.length||distance(p,goal)<MIN_TRIP)&&this.navigation.shortcut(p,goal))this.path=[goal];
+        else this.search=this.navigation.begin(p,goal,rides||[]);
       }
       if(this.search){
         const result=this.navigation.advance(this.search);
         if(!result.done)return world.step(0,0,dt);
         this.search=null;this.path=result.path;
+        if(result.itinerary)this.waypoints=result.itinerary;
       }
       if(!this.path.length){
         this.request.status='failed';
@@ -478,14 +535,17 @@
       // buildings mid-return) updates the next door in the world.
       this.mode=world.together?'following':'returning';
       if(!world.together&&!door){world.stepPlayer2(0,0,dt);return;}
-      const leader=door?(wander||streets?doorstep(door):door.interact):cross?.queue||world.player,gap=distance(p,leader);
+      const via=route?.walking&&route.waypoint;
+      const shelter=via?.companion&&world.together&&distance(world.player,via.point)<1.8?via.companion:null;
+      const queue=cross?.queue||shelter;
+      const leader=door?(wander||streets?doorstep(door):door.interact):queue||world.player,gap=distance(p,leader);
       if(door&&gap<.035){
         if(world.nearbyDoor(p)===door)world.useDoor(p);
         if(world.together)this.mode='following';
         return;
       }
       const direct=gap<=12&&this.navigation.shortcut(p,leader,door&&gap<1?PLAYER_RADIUS:NAV_RADIUS);
-      if(!door&&(cross?gap<.025:gap<=STOP_DISTANCE+.01||(!this.chasing&&gap<=START_DISTANCE))&&this.navigation.clearLine(p,leader,PLAYER_RADIUS)){
+      if(!door&&(queue?gap<.025:gap<=STOP_DISTANCE+.01||(!this.chasing&&gap<=START_DISTANCE))&&this.navigation.clearLine(p,leader,PLAYER_RADIUS)){
         this.chasing=false;this.path=[];this.search=null;this.world.stepPlayer2(0,0,dt);return;
       }
       this.chasing=true;let target;
@@ -516,7 +576,7 @@
       if(!target){this.world.stepPlayer2(0,0,dt);return;}
       const length=distance(p,target),speed=!wander&&gap>4?1.2:1;
       const pace=wander?Math.min(.84,STROLL+Math.max(0,gap-1.65)*.14):1;
-      const strength=Math.min(pace,Math.max(0,length-(direct&&!door&&!cross?STOP_DISTANCE:0))/(WALK_SPEED*speed*dt));
+      const strength=Math.min(pace,Math.max(0,length-(direct&&!door&&!queue?STOP_DISTANCE:0))/(WALK_SPEED*speed*dt));
       const before={x:p.x,y:p.y};this.world.stepPlayer2(length?(target.x-p.x)/length*strength:0,length?(target.y-p.y)/length*strength:0,dt,speed);
       this.stuck=distance(p,before)<.001?this.stuck+dt:0;
       if(this.stuck>.6){this.path=[];this.search=null;this.cooldown=.2;this.stuck=0;}

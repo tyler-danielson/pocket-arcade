@@ -43,7 +43,9 @@ Look for small **EXIT** markings on the floor at doorways. In the arcade and con
 
 When you choose **Walk To** on the kiosk map, both visitors use the sidewalks and marked crosswalks. They wait together for the walking figure to light up. If the countdown is too short, they wait for the next WALK signal. Wander mode follows the same rules. You can still cross freely when you take control.
 
-On some Wander trips, they wait together at a shelter, board the bus one at a time, then step off and keep walking. With reduced motion enabled they stay on foot. The pause at each destination starts when they arrive. Move a stick to take over where they are. Manual bus rides and **Jump To** are still available.
+For longer **Walk To** trips, the kiosk compares walking the whole way with taking one bus. It checks the sidewalk routes to and from the stops, including detours to marked crossings. It considers a ride for walks of about 15 seconds or more if it can save at least 8 seconds of walking. The estimate excludes waiting and riding time.
+
+Both visitors walk to the stop, wait together, board one at a time and walk from the arrival stop to your selection. No button press is needed. Some Wander trips use the same sequence. With reduced motion enabled these trips stay on foot. Move a stick or use **Stop walking** to take over. Manual bus rides and **Jump To** are still available.
 
 To try the snow in the browser demo, append `?season=winter&weather=snow` to the page address and head outside. Both players and pedestrians leave footprints. Cars and buses press tracks into the snow, and fresh snow gradually fills them in.
 
