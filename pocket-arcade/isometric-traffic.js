@@ -172,10 +172,35 @@
     c.half=c.size*(covered?3.38:2.16);
     c.width=c.size*(covered?1.75:1.12);
   }
+  // A route can be planned beyond the camera. Store the strip coordinates,
+  // then resolve its live light at the curb, even if that block was reloaded.
+  function streets(core,grid,village,sidewalk,outer){
+    function links(start,goal,visit){
+      const add=(route,current)=>route.signals.forEach((light,i)=>{
+        const [a,b]=signals.curbs(light);
+        if(sidewalk(a.x,a.y)&&sidewalk(b.x,b.y))
+          visit(a,b,()=>current()?.signals[i]);
+      });
+      for(const r of [...core,grid])add(r,()=>r);
+      const groups=new Set();
+      village.around((start.x+goal.x)/2,(start.y+goal.y)/2,
+        Math.abs(start.x-goal.x)/2+33,Math.abs(start.y-goal.y)/2+24,b=>{
+          const i=Math.floor(b.i/4)*4,j=Math.floor(b.j/2)*2,id=i+','+j;
+          if(groups.has(id))return;
+          groups.add(id);
+          const r=outer.get(id)||outerLine(village,i,j,0);
+          add(r,()=>outer.get(id));
+          add(r.local,()=>outer.get(id)?.local);
+        });
+    }
+    return {links,sidewalk,canCross:signals.canCross};
+  }
   function create({g,world,sidewalk,project,getScale,day,images,request,village}){
     const core=mainLines(),outer=new Map(),grid=signals.sideStreets();
     let last=null,clock=0,elapsed=0,enabled=false,covered=false;
+    let nowForSignals=0;
     function tick(now,reduced,winter=false){
+      nowForSignals=now;
       covered=winter;
       enabled=!reduced&&world.area==='street'&&getScale()>=8;
       elapsed=enabled&&last!==null?Math.max(0,Math.min(.1,elapsed+now-last)):0;
@@ -251,12 +276,20 @@
       for(const id of outer.keys())if(!active.has(id))outer.delete(id);
       const walkers=actors.map(a=>a.item);
       const s=getScale(),width=g.canvas.clientWidth,height=g.canvas.clientHeight;
-      const lines=scene.core?core.concat([...outer.values()]):[...outer.values()];
+      const lines=scene.core?core.slice():[];
+      for(const r of outer.values())lines.push(r,r.local);
       if(scene.core){
         if(!enabled)signals.update(grid,0);
         lines.push(grid);
       }
-      if(!enabled)return lines;
+      if(!enabled){
+        // Reduced motion hides vehicles. Keep the crossing clock running.
+        for(const r of lines){
+          r.clock=nowForSignals;
+          signals.update({...r,vehicles:[]},0);
+        }
+        return lines;
+      }
       for(const route of lines){
         roadCrew(route,covered);
         if(person)route.people??=signals.crossings(route,(x,y)=>world.canOccupy(x,y,.28,'street'),sidewalk);
@@ -284,9 +317,9 @@
     function signs(actors,lines){
       signals.draw(g,project,getScale(),world.visitors,actors,lines);
     }
-    return {tick,add,signs};
+    return {tick,add,signs,streets:streets(core,grid,village,sidewalk,outer)};
   }
-  const api={create,mainLines,outerLine,advance,fleet,roadCrew};
+  const api={create,mainLines,outerLine,advance,fleet,roadCrew,streets};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.ArcadeTraffic=api;
 })(typeof window==='undefined'?globalThis:window);

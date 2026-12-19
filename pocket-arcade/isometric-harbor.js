@@ -90,7 +90,7 @@
   ];
   // The map replaces the Community Center pin with its indoor destination.
   const stops=[
-    ['orchard','Orchard Street',orchard,-34,5,4,orchard,-34,'Poplar & Orchard · Walk the historic restaurant row, then head east for Willow Run Park.'],
+    ['orchard','Orchard Street',orchard,-34,5,4,orchard+2.65,-36,'Poplar & Orchard · Walk the historic restaurant row, then head east for Willow Run Park.'],
     ['willowrun','Willow Run Park',29.25,-41.52,12.5,13,28.4,-41.6,'The event lawn runs south from Gold Street toward the pavilion.'],
     ['meadow','Meadow Playground',32.3,-26.1,6.8,8,31.33,-24.69,'Look for the orange butterfly, climbing play area and hillside slides beside Willow Run.'],
     ['splash','Willow Run Splash Pad',25.61,-19.93,7,7.6,25.61,-19.9,'Summer jets and hanging cherries south of the shelter. The splash pad becomes an ice rink in winter.'],
@@ -226,14 +226,20 @@
     block(38.41,north+oldY,5.59,100,'#22678f','creek');
     block(-29,48,90.5,71,'#387755','community');
   }
-  function roadGap(x,y){
+  // The walking grid checks thousands of nearby points. Reject distant
+  // street segments by their bounds before projecting onto a centerline.
+  const segments=streets.flatMap(([,width,points])=>points.slice(1).map(([x,y],i)=>{
+    const [a,b]=points[i],u=x-a,v=y-b,r=width/2;
+    return {a,b,u,v,r,length2:u*u+v*v,left:Math.min(a,x)-r,right:Math.max(a,x)+r,
+      top:Math.min(b,y)-r,bottom:Math.max(b,y)+r};
+  }));
+  function roadGap(x,y,range=Infinity){
     let gap=Infinity;
-    for(const [,w,points] of streets){
-      for(let i=1;i<points.length;i++){
-        const [a,b]=points[i-1],u=points[i][0]-a,v=points[i][1]-b;
-        const t=Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/(u*u+v*v)));
-        gap=Math.min(gap,Math.hypot(x-a-u*t,y-b-v*t)-w/2);
-      }
+    for(const s of segments){
+      if(x<s.left-range||x>s.right+range||y<s.top-range||y>s.bottom+range)continue;
+      const {a,b,u,v,length2,r}=s;
+      const t=Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/length2));
+      gap=Math.min(gap,Math.hypot(x-a-u*t,y-b-v*t)-r);
     }
     return gap;
   }

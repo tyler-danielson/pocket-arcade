@@ -39,9 +39,11 @@ The admin and companion share a temporary database. Stop the demo with Ctrl+C to
 | Look around | Drag the scene, then scroll to zoom |
 | Return to the players | Select **Find me** or start walking |
 
-Follow the floor arrows to the stair halls. Both the arcade and console house have three floors. Doors open as you approach. Outside, watch a pedestrian wait on the curb and cross when the walking figure lights up. Cars and buses leave the crosswalk clear. You can still cross freely.
+Follow the green **EXIT** signs to get back outside. In the arcade and console house, the arrow guides you through each doorway and points to the stairs up from the basement or down from the second floor. On the main floor it leads to the street. Doors open as you approach.
 
-In Wander mode on the cabinet, both visitors take their time exploring town. They walk to doors, stairs and bus stops. On some trips, they wait together at a shelter, board the bus one at a time, then step off and keep walking. With reduced motion enabled they stay on foot. The pause at each destination starts when they arrive. Move a stick to take over where they are. Manual bus rides and **Jump To** are still available.
+In Wander mode, both visitors follow the sidewalks to doors and bus stops. They wait together at marked crosswalks for the walking figure to light up. If the countdown is too short, they wait for the next WALK signal. You can still cross freely when you take control.
+
+On some trips, they wait together at a shelter, board the bus one at a time, then step off and keep walking. With reduced motion enabled they stay on foot. The pause at each destination starts when they arrive. Move a stick to take over where they are. Manual bus rides and **Jump To** are still available.
 
 To try the snow in the browser demo, append `?season=winter&weather=snow` to the page address and head outside. Both players and pedestrians leave footprints. Cars and buses press tracks into the snow, and fresh snow gradually fills them in.
 

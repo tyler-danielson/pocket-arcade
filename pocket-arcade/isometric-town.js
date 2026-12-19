@@ -335,13 +335,15 @@
     id:d.id,name:d.name,description:d.description,color:d.color,x:d.x-d.w/2,y:d.y-d.h/2,w:d.w,h:d.h,
     entry:d.point,district:district(d.point)
   }))};
-  function sidewalk(x,y){
-    const block=village.at(x,y);
-    if(block)return x-block.x>=5.14&&y-block.y<13.77&&y-block.y>.17;
-    if(x>=-29&&x<=44&&y>=4.6&&y<=36.9){
-      if(roadX.some(u=>Math.abs(x-u)<2.76)||roadY.some(v=>Math.abs(y-v)<2.76))return false;
+  function sidewalk(x,y,pad=0){
+    // Repeated substeps along a grid boundary can drift to the next
+    // block by a few floating point bits. Match the grid used to plan it.
+    const block=village.at(Math.round(x*1e8)/1e8,Math.round(y*1e8)/1e8);
+    if(block)return x-block.x>=5.14+pad&&y-block.y<13.77-pad&&y-block.y>.17+pad;
+    if(x>=-29-pad&&x<=44+pad&&y>=4.6-pad&&y<=36.9+pad){
+      if((y<34.5+pad&&roadX.some(u=>Math.abs(x-u)<2.76+pad))||roadY.some(v=>Math.abs(y-v)<2.76+pad))return false;
     }
-    return harbor.roadGap(x,y)>.14;
+    return harbor.roadGap(x,y,.14+pad)>.14+pad;
   }
   function create({g,world,day,project,getScale,images,request,plane,rect,text,glow,arrow,doors}){
     let time=0;
@@ -772,7 +774,7 @@
       time=frame/24;
       return vehicles||frame;
     }
-    return {draw,map,tick,discover,sprite,visited,seasons};
+    return {draw,map,tick,discover,sprite,visited,seasons,streets:traffic.streets};
   }
 
   // Each side has its own leaves. Ease on a timer so the doors finish opening

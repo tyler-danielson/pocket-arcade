@@ -54,3 +54,57 @@ test('a late arrival stays put for the next full crossing window',()=>{
   signals.stepWalker(p,.05);
   assert.ok(!p.waiting&&p.moving&&p.crossing);
 });
+
+const {CabinetTour,Follower}=require('./isometric-follow.js');
+function wander(split=false){
+  const world=street(),tour=new CabinetTour(world),walk=tour.walk,follower=new Follower(world);
+  const roads=mainLines(),grid=signals.sideStreets(),light=roads[0].signals[0];
+  walk.streets=require('./isometric-traffic.js').streets(roads,grid,town.village,town.sidewalk,new Map());
+  Object.assign(world.player,{x:15,y:2.6});
+  world.rejoinPlayer2();
+  if(split)Object.assign(world.player2,{x:18.71,y:11.5});
+  assert.ok(walk.accept({id:'town:clock',location:'clock'}));
+  const step=()=>{
+    walk.step(0,0,.05);
+    follower.step(0,0,.05,{wander:true,route:walk});
+  };
+  return {world,walk,light,step,follower,roads};
+}
+test('Wander waits together through STOP and a short WALK, then stays inside the stripes',()=>{
+  const {world,walk,light,step,roads}=wander();
+  for(let i=0;i<180;i++){
+    step();
+    for(const p of world.visitors)assert.ok(town.sidewalk(p.x,p.y));
+  }
+  assert.equal(walk.path[0].signal(),light);
+  const hold=world.visitors.map(({x,y})=>[x,y]);
+  assert.ok(hold.every(([x,y])=>Math.abs(x-18.71)<.4&&Math.abs(y-4.37)<.04));
+  Object.assign(light,{walk:true,remaining:.7});
+  for(let i=0;i<20;i++)step();
+  assert.deepEqual(world.visitors.map(({x,y})=>[x,y]),hold);
+  let frames=0;
+  for(let i=0;i<700&&walk.walking;i++){
+    for(const route of roads)advance(route,.05,world.visitors);
+    step();
+    if(walk.crossing&&!walk.crossing.waiting){
+      assert.ok(light.walk&&light.aspect==='red');
+      frames++;
+      for(const p of world.visitors)assert.ok(Math.abs(p.x-18.71)<.4);
+    }else for(const p of world.visitors)assert.ok(town.sidewalk(p.x,p.y));
+  }
+  assert.ok(frames>50);
+  assert.equal(walk.request.status,'arrived');
+});
+test('visitors left on opposite curbs regroup on WALK before resuming their tour',()=>{
+  const {world,walk,light,step,follower}=wander(true);
+  for(let i=0;i<180;i++)step();
+  assert.ok(walk.crossing?.waiting&&world.player2.y>10);
+  Object.assign(light,{walk:true,remaining:3.6});
+  step();
+  assert.ok(follower.rejoining);
+  light.walk=false;
+  for(let i=0;i<100;i++)step();
+  assert.ok(walk.crossing?.waiting&&world.player2.y<4.5);
+  walk.step(1,0,.05);
+  assert.equal(walk.request.status,'cancelled');
+});

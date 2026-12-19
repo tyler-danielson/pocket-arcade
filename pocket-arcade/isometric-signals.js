@@ -16,7 +16,8 @@
     'Old Town':[
       [19.47,-44,E,3,3.43,1,.81],[19.47,-70,N,3.15,2.86,1,.79],
       [19.47,-87,N,3.15,2.86,1,.79],[-5.2,-87,W,3,3.54,-1],
-      [-5.2,-70,S,4.09,2.74,-1],[-5.2,-44,S,4.09,2.74,-1]
+      [-5.2,-70,S,4.09,2.74,-1],[-5.2,-44,S,4.09,2.74,-1],
+      [-5.2,-60,S,4.09,2.85,-1],[9,-87,W,3,3,-1]
     ],
     West:[
       ...[-50.3,-46.8,-41.3,-35.8,-26.6,-20.6].map(x=>[x,-97,E,2.76,2.55,1]),
@@ -54,6 +55,16 @@
       else if(!b)layout.push([x,y,E,4.3,3.75,-1]);
       else layout.push([x,y,W,4.3,4.13,1,1.09]);
     }
+    // The remaining side streets connect neighboring blocks but carry no
+    // vehicle circuit. Give each one a timed way across as well.
+    const lights=[];
+    for(let a=0;a<4;a++)for(let b=0;b<2;b++){
+      const block=village.block(i+a,j+b),x=block.x,y=block.y;
+      if(!b||a===1||a===2)lights.push({x:x+2.48,y:y+11.47,dx:0,dy:-1,width:4.96,side:1,shift:wrap(x-y,PERIOD)});
+      if(a===3)lights.push({x:x+16,y:y+16.1,dx:1,dy:0,width:4.3,side:1,shift:wrap(y-x,PERIOD)});
+    }
+    route.local={signals:lights,vehicles:[],clock:time};
+    update(route.local,0);
     return bind(route,layout,time);
   }
   // The downtown grid continues beyond the driven loops. These crossings
@@ -73,6 +84,7 @@
     along(-20.6,2.72,[-23.4,-14]);
     along(-5.2,4.09,[-97,-33,-23.4,-14]);
     along(19.47,3.15,[-97,-33,-23.4,-14]);
+    lights.push({x:6,y:-70,dx:1,dy:0,width:3,side:1,shift:3});
     return {signals:lights,vehicles:[],clock:0};
   }
   function update(route,dt){
@@ -91,6 +103,11 @@
       light.seconds=Math.ceil(light.remaining);
     }
   }
+  function curbs(light){
+    const {x,y,dx,dy,width}=light,h=width/2+.38;
+    return [-h,h].map(b=>({x:x+dx*.85-dy*b,y:y+dy*.85+dx*b}));
+  }
+  const canCross=(light,seconds)=>!!light?.walk&&light.remaining>=seconds+.1;
   // Build a short sidewalk -> curb -> opposite curb -> sidewalk trip.
   // Keep the walker's state on the same route as its light, so off-screen
   // blocks can be evicted and the walk cannot drift from the traffic clock.
@@ -141,7 +158,7 @@
     if(d>0)p.facing=Math.abs(x)>Math.abs(y)?(x>0?'se':'nw'):(y>0?'sw':'ne');
     if(entering&&!p.crossing){
       // A countdown may already be nearly over when we reach the curb.
-      p.waiting=!p.light.walk||p.light.remaining<d/p.crossSpeed+.1;
+      p.waiting=!canCross(p.light,d/p.crossSpeed);
       if(p.waiting)return;
       p.crossing=true;
     }
@@ -302,7 +319,7 @@
       if(scale>14)fixture(light,false);
     }
   }
-  const api={bind,outer,sideStreets,update,crossings,stepWalker,clearance,draw};
+  const api={bind,outer,sideStreets,update,curbs,canCross,crossings,stepWalker,clearance,draw};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.ArcadeSignals=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -5,6 +5,13 @@
   const {WALK_SPEED,PLAYER_RADIUS}=typeof module!=='undefined'&&module.exports?require('./isometric-world.js'):root.ArcadeWorld;
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const STROLL=.62;
+  const crossingSpeed=(a,b)=>Math.max(STROLL*WALK_SPEED,distance(a,b)/3);
+  function crossStep(world,p,to,speed,dt){
+    const k=Math.max(distance(p,to)*WALK_SPEED/speed,WALK_SPEED*dt);
+    const x=(to.x-p.x)/k,y=(to.y-p.y)/k;
+    if(p===world.player)world.step(x,y,dt,true);
+    else world.stepPlayer2(x,y,dt);
+  }
   function doorstep(door){
     const side=door.side*.48;
     return door.alongX===false?{x:door.x+side,y:door.y}:{x:door.x,y:door.y+side};
@@ -15,47 +22,102 @@
     pop(){const a=this.items,first=a[0],last=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let c=i*2+1;if(c+1<a.length&&a[c+1].f<a[c].f)c++;if(a[c].f>=last.f)break;a[i]=a[c];i=c;}a[i]=last;}return first;}
   }
   class Navigation{
-    constructor(world,area=world.area){this.world=world;this.area=area;this.cells=new Map();this.edges=new Map();}
+    constructor(world,area=world.area,streets=null){
+      this.world=world;this.area=area;this.cells=new Map();this.edges=new Map();
+      this.streets=area==='street'?streets:null;
+    }
     canOccupy(x,y,radius){return this.world.canOccupy(x,y,radius,this.area);}
-    clearLine(a,b,radius=NAV_RADIUS){const length=distance(a,b),steps=Math.max(1,Math.ceil(length/.14));for(let i=1;i<=steps;i++){const t=i/steps;if(!this.canOccupy(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,radius))return false;}return true;}
+    clearLine(a,b,radius=NAV_RADIUS,cross=false,pad=0){
+      const steps=Math.max(1,Math.ceil(distance(a,b)/.14));
+      for(let i=1;i<=steps;i++){
+        const t=i/steps,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+        if(!this.canOccupy(x,y,radius)||(!cross&&this.streets&&!this.streets.sidewalk(x,y,pad)))return false;
+      }
+      return true;
+    }
+    // Half the sample interval protects corners between two line samples.
+    shortcut(a,b,radius){
+      return this.clearLine(a,b,radius,false,.071);
+    }
+    // A curb pair is a single graph edge with exact world coordinates at
+    // both ends. It survives path smoothing and is gated at traversal time.
+    crossingEdges(start,goal){
+      const edges=new Map();
+      function add(a,b,entry,exit,signal){
+        const key=a.gx+','+a.gy;
+        if(!edges.has(key))edges.set(key,[]);
+        edges.get(key).push({x:b.gx,y:b.gy,via:{...entry,exit,signal},
+          length:distance(a,entry)+distance(entry,exit)+distance(exit,b)});
+      }
+      this.streets.links(start,goal,(entry,exit,signal)=>{
+        if(!this.clearLine(entry,exit,NAV_RADIUS,true))return;
+        const a=this.anchor(entry),b=this.anchor(exit);
+        if(!a||!b)return;
+        add(a,b,entry,exit,signal);add(b,a,exit,entry,signal);
+      });
+      return edges;
+    }
     cell(x,y){
       const key=x+','+y;
       if(!this.cells.has(key)){
         const px=x*CELL,py=y*CELL;
         // Open corridors have floor edges without walls. Leave room for the
         // separate X and Y collision steps when rounding their corners.
-        const clear=this.canOccupy(px,py,NAV_RADIUS)&&
+          const clear=(!this.streets||this.streets.sidewalk(px,py,.071))&&this.canOccupy(px,py,NAV_RADIUS)&&
           [[.08,0],[-.08,0],[0,.08],[0,-.08]].every(([dx,dy])=>this.canOccupy(px+dx,py+dy,PLAYER_RADIUS));
         this.cells.set(key,clear);
       }
       return this.cells.get(key);
     }
-    anchor(point){
+    anchor(point,recover=false){
       const x=Math.round(point.x/CELL),y=Math.round(point.y/CELL),candidates=[];
-      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const p={x:(x+dx)*CELL,y:(y+dy)*CELL};if(this.cell(x+dx,y+dy))candidates.push({...p,gx:x+dx,gy:y+dy,d:distance(p,point)});}
+      // A manual player may have left the stick in the road. Only the
+      // initial step back to the nearest curb can start off the sidewalk.
+      const stranded=recover&&this.streets&&!this.streets.sidewalk(point.x,point.y);
+      const range=stranded?10:1;
+      for(let dx=-range;dx<=range;dx++)for(let dy=-range;dy<=range;dy++){
+        const p={x:(x+dx)*CELL,y:(y+dy)*CELL};
+        if(this.cell(x+dx,y+dy))candidates.push({...p,gx:x+dx,gy:y+dy,d:distance(p,point)});
+      }
       candidates.sort((a,b)=>a.d-b.d);
-      return candidates.find(p=>this.clearLine(point,p))||candidates.find(p=>this.clearLine(point,p,PLAYER_RADIUS));
+      return candidates.find(p=>this.clearLine(point,p,NAV_RADIUS,stranded))||candidates.find(p=>this.clearLine(point,p,PLAYER_RADIUS,stranded));
     }
-    begin(start,goal){
-      const a=this.anchor(start),b=this.anchor(goal);if(!a||!b)return null;
+    begin(start,goal,walkers=false){
+      const a=this.anchor(start,true),b=this.anchor(goal);if(!a||!b)return null;
       const key=a.gx+','+a.gy,node={x:a.gx,y:a.gy,key,g:0,f:distance(a,b),parent:null};
-      const open=new Heap();open.push(node);return{open,cost:new Map([[key,0]]),goal:this.canOccupy(goal.x,goal.y,NAV_RADIUS)?{...goal}:{x:b.x,y:b.y},end:b.gx+','+b.gy,b,visited:0};
+      const open=new Heap();open.push(node);
+      return {open,cost:new Map([[key,0]]),goal:this.canOccupy(goal.x,goal.y,NAV_RADIUS)?{...goal}:{x:b.x,y:b.y},
+        end:b.gx+','+b.gy,b,visited:0,links:walkers&&this.streets?this.crossingEdges(start,goal):null};
     }
     advance(search){
       // Bounded work per animation frame, including when two players are far apart.
       const now=()=>root.performance?.now?.()??Date.now(),start=now();
-      for(let n=0;n<96&&now()-start<1.5;n++){
-        const node=search.open.pop();if(!node||search.visited>60000)return{done:true,path:[]};
+      const weight=search.links?1.24:1;
+      for(let n=0;n<150&&now()-start<2;n++){
+        const node=search.open.pop();if(!node||search.visited>(search.links?125000:60000))return{done:true,path:[]};
         if(node.g!==search.cost.get(node.key))continue;
-        if(node.key===search.end){const path=[search.goal];for(let p=node;p;p=p.parent)path.push({x:p.x*CELL,y:p.y*CELL});return{done:true,path:path.reverse()};}
+        if(node.key===search.end){
+          const path=[search.goal];
+          for(let p=node;p;p=p.parent){
+            path.push({x:p.x*CELL,y:p.y*CELL});
+            if(p.via)path.push(p.via);
+          }
+          return {done:true,path:path.reverse()};
+        }
+        for(const {x,y,length,via} of search.links?.get(node.key)||[]){
+          const key=x+','+y,g=node.g+length;
+          if(g>=(search.cost.get(key)??Infinity))continue;
+          search.cost.set(key,g);
+          search.open.push({x,y,key,g,via,f:g+Math.hypot(x-search.b.gx,y-search.b.gy)*CELL*weight,parent:node});
+        }
         search.visited++;
         for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
           const x=node.x+dx,y=node.y+dy,key=x+','+y,g=node.g+Math.hypot(dx,dy)*CELL;
           if(g>=(search.cost.get(key)??Infinity)||!this.cell(x,y))continue;
           const edge=node.key<key?node.key+'|'+key:key+'|'+node.key;
-          if(!this.edges.has(edge))this.edges.set(edge,this.clearLine({x:node.x*CELL,y:node.y*CELL},{x:x*CELL,y:y*CELL}));
+          if(!this.edges.has(edge))this.edges.set(edge,this.shortcut({x:node.x*CELL,y:node.y*CELL},{x:x*CELL,y:y*CELL}));
           if(!this.edges.get(edge))continue;
-          search.cost.set(key,g);search.open.push({x,y,key,g,f:g+Math.hypot(x-search.b.gx,y-search.b.gy)*CELL,parent:node});
+          search.cost.set(key,g);search.open.push({x,y,key,g,f:g+Math.hypot(x-search.b.gx,y-search.b.gy)*CELL*weight,parent:node});
         }
       }
       return{done:false};
@@ -67,6 +129,7 @@
     get walking(){return this.request?.status==='walking';}
     get waypoint(){return this.waypoints?.[0]||null;}
     accept(order,itinerary=null){
+      if(!order||this.request?.id!==order.id)this.crossing=null;
       if(!order){this.request=null;this.waypoints=[];this.waited=0;return false;}
       if(this.request?.id===order.id)return false; // Acknowledgements can cross a manual takeover.
       this.request={id:order.id,status:'walking'};
@@ -81,16 +144,53 @@
       this.waited=0;
       this.cabinet=order.location||order.roomId?null:this.world.cabinets.find(c=>c.id===order.game);
       this.structure=this.world.rooms;
-      this.navigation=new Navigation(this.world);
+      this.navigation=new Navigation(this.world,this.world.area,this.streets);
       this.path=[];this.search=null;this.stuck=0;this.retries=0;
       if(!this.cabinet&&!this.location||this.jump&&!this.location)this.request.status='failed';
       return this.walking;
     }
     cancel(){if(this.walking)this.request.status='cancelled';}
+    waitOrCross(dt){
+      const w=this.world,p=w.player,q=w.player2,nav=this.navigation;
+      const entry=this.path[0],{exit}=entry;
+      if(!this.crossing){
+        const dx=exit.x-entry.x,dy=exit.y-entry.y,d=Math.hypot(dx,dy);
+        // Stand shoulder to shoulder within the stripe. Keep both tracks
+        // clear of curbs, parked vehicles and the corners of storefronts.
+        let queue=entry,far=exit;
+        for(const offset of [.36,-.36,.2,-.2]){
+          const shift=a=>({x:a.x-dy*offset/d,y:a.y+dx*offset/d});
+          const a=shift(entry),b=shift(exit);
+          if(!this.streets.sidewalk(a.x,a.y)||!this.streets.sidewalk(b.x,b.y)||
+            !nav.clearLine(entry,a)||!nav.clearLine(exit,b)||!nav.clearLine(a,b,NAV_RADIUS,true))continue;
+          queue=a;far=b;break;
+        }
+        this.crossing={queue,far,waiting:true,speed:crossingSpeed(entry,exit)};
+      }
+      const c=this.crossing;
+      if(c.waiting){
+        p.moving=false;
+        if(!w.together||distance(q,c.queue)>.04)return p;
+        p.facing=q.facing=Math.abs(exit.x-p.x)>Math.abs(exit.y-p.y)?
+          (exit.x>p.x?'se':'nw'):(exit.y>p.y?'sw':'ne');
+        const seconds=Math.max(distance(p,exit),distance(q,c.far))/c.speed;
+        if(!this.streets.canCross(entry.signal(),seconds+.1))return p;
+        c.waiting=false;
+      }
+      // Finish an admitted crossing even if a vehicle changes the countdown.
+      crossStep(w,p,exit,c.speed,dt);
+      crossStep(w,q,c.far,c.speed,dt);
+      if(distance(p,exit)<.001&&distance(q,c.far)<.001){
+        this.path.shift();
+        this.crossing=null;
+      }
+      return p;
+    }
     step(dx,dy,dt,takeBus){
       const world=this.world,p=world.player;
       if(dx||dy||this.structure!==world.rooms)this.cancel();
       if(!this.walking||dt<=0)return world.step(dx,dy,dt);
+      if(this.crossing)return this.waitOrCross(dt);
       if(this.jump){
         this.request.status=world.jumpTo(this.location.id)?'arrived':'failed';
         return p;
@@ -141,7 +241,7 @@
             this.waypoints.shift();
             this.waited=0;
           }
-          this.navigation=new Navigation(world);
+          this.navigation=new Navigation(world,world.area,this.streets);
           this.path=[];this.search=null;this.stuck=0;this.retries=0;
           return p;
         }
@@ -152,8 +252,8 @@
         return world.step(0,0,dt);
       }
       if(!this.path.length&&!this.search){
-        if(this.navigation.clearLine(p,goal))this.path=[goal];
-        else this.search=this.navigation.begin(p,goal);
+        if(this.navigation.shortcut(p,goal))this.path=[goal];
+        else this.search=this.navigation.begin(p,goal,this.wander);
       }
       if(this.search){
         const result=this.navigation.advance(this.search);
@@ -164,11 +264,15 @@
         this.request.status='failed';
         return world.step(0,0,dt);
       }
-      while(this.path.length>1&&distance(p,this.path[0])<.08)this.path.shift();
-      for(let i=Math.min(6,this.path.length-1);i>0;i--){
-        if(this.navigation.clearLine(p,this.path[i])){this.path.splice(0,i);break;}
+      const tolerance=this.navigation.streets ? .002 : .08;
+      while(this.path.length>1&&!this.path[0].exit&&distance(p,this.path[0])<tolerance)this.path.shift();
+      let through=0;
+      while(through<6&&through+1<this.path.length&&!this.path[through].exit)through++;
+      for(let i=through;i>0;i--){
+        if(this.navigation.shortcut(p,this.path[i])){this.path.splice(0,i);break;}
       }
       const target=this.path[0],length=distance(p,target);
+      if(target.exit&&length<.012)return this.waitOrCross(dt);
       const divisor=Math.max(length/(this.wander?STROLL:1),WALK_SPEED*Math.min(dt,.12));
       world.step((target.x-p.x)/divisor,(target.y-p.y)/divisor,dt,true);
       this.stuck=p.moving?0:this.stuck+dt;
@@ -334,51 +438,79 @@
   }
   class Follower{
     constructor(world){this.world=world;this.idle=IDLE_DELAY;this.mode='following';this.structure=null;this.path=[];this.search=null;this.chasing=false;this.cooldown=0;this.stuck=0;}
-    step(dx,dy,dt,{paused=false,wander=false}={}){
+    step(dx,dy,dt,{paused=false,wander=false,route=null}={}){
       if(![dx,dy,dt].every(Number.isFinite)||dt<=0)return;
       dt=Math.min(dt,.1);
       const world=this.world,p=world.player2,area=world.player2Area,door=world.returnDoor;
-      if(this.structure!==world.rooms||this.area!==area||this.door!==door||
+      const streets=wander&&area==='street'?route?.streets:null;
+      const cross=streets&&route.crossing;
+      if(cross&&!cross.waiting)return;
+      if(this.structure!==world.rooms||this.area!==area||this.door!==door||this.streets!==streets||
           (area==='street'&&!this.search&&this.navigation.cells.size>12000)){
         this.structure=world.rooms;this.area=area;this.door=door;
-        this.navigation=new Navigation(world,area);
+        this.streets=streets;
+        this.rejoining=null;
+        this.navigation=new Navigation(world,area,streets);
         this.path=[];this.search=null;this.cooldown=0;this.stuck=0;
       }
       if(paused){this.world.stepPlayer2(0,0,dt);return;}
       if(Math.hypot(dx,dy)>.001){
+        this.rejoining=null;
         this.idle=0;this.mode='manual';this.path=[];this.search=null;this.chasing=false;this.stuck=0;
         world.walkPlayer(p,dx,dy,dt);
         return;
       }
       this.idle+=dt;this.cooldown=Math.max(0,this.cooldown-dt);
       if(this.idle<IDLE_DELAY){this.world.stepPlayer2(0,0,dt);return;}
+      if(this.rejoining){
+        const {exit,speed}=this.rejoining;
+        crossStep(world,p,exit,speed,dt);
+        if(distance(p,exit)<.001)this.rejoining=null;
+        return;
+      }
       // Walk one leg at a time. Each crossing (including P1 changing
       // buildings mid-return) updates the next door in the world.
       this.mode=world.together?'following':'returning';
       if(!world.together&&!door){world.stepPlayer2(0,0,dt);return;}
-      const leader=door?(wander?doorstep(door):door.interact):world.player,gap=distance(p,leader);
+      const leader=door?(wander?doorstep(door):door.interact):cross?.queue||world.player,gap=distance(p,leader);
       if(door&&gap<.035){
         if(world.nearbyDoor(p)===door)world.useDoor(p);
         if(world.together)this.mode='following';
         return;
       }
-      const direct=gap<=12&&this.navigation.clearLine(p,leader,door&&gap<1?PLAYER_RADIUS:NAV_RADIUS);
-      if(!door&&(gap<=STOP_DISTANCE+.01||(!this.chasing&&gap<=START_DISTANCE))&&this.navigation.clearLine(p,leader,PLAYER_RADIUS)){
+      const direct=gap<=12&&this.navigation.shortcut(p,leader,door&&gap<1?PLAYER_RADIUS:NAV_RADIUS);
+      if(!door&&(cross?gap<.025:gap<=STOP_DISTANCE+.01||(!this.chasing&&gap<=START_DISTANCE))&&this.navigation.clearLine(p,leader,PLAYER_RADIUS)){
         this.chasing=false;this.path=[];this.search=null;this.world.stepPlayer2(0,0,dt);return;
       }
       this.chasing=true;let target;
       if(direct){this.path=[];this.search=null;target=leader;}
       else{
-        if(!this.path.length&&!this.search&&!this.cooldown){this.search=this.navigation.begin(p,leader);if(!this.search)this.cooldown=1;}
+        // Manual play can leave the two visitors on different sidewalks.
+        // Rejoin using the same signaled edges before crossing as a pair.
+        if(!this.path.length&&!this.search&&!this.cooldown){
+          this.search=this.navigation.begin(p,leader,!!streets);
+          if(!this.search)this.cooldown=1;
+        }
         if(this.search){const result=this.navigation.advance(this.search);if(result.done){this.path=result.path;this.search=null;if(!this.path.length)this.cooldown=1;}}
-        while(this.path.length&&distance(p,this.path[0])<.12)this.path.shift();
-        for(let i=Math.min(4,this.path.length-1);i>0;i--)if(this.navigation.clearLine(p,this.path[i])){this.path.splice(0,i);break;}
+        const tolerance=streets ? .002 : .12;
+        while(this.path.length&&!this.path[0].exit&&distance(p,this.path[0])<tolerance)this.path.shift();
+        let through=0;
+        while(through<4&&through+1<this.path.length&&!this.path[through].exit)through++;
+        for(let i=through;i>0;i--)if(this.navigation.shortcut(p,this.path[i])){this.path.splice(0,i);break;}
         target=this.path[0];
+        if(target?.exit&&distance(p,target)<.012){
+          const {exit}=target,speed=crossingSpeed(p,exit);
+          if(streets.canCross(target.signal(),distance(p,exit)/speed+.1)){
+            this.rejoining={exit,speed};
+            this.path=[];
+          }
+          world.stepPlayer2(0,0,dt);return;
+        }
       }
       if(!target){this.world.stepPlayer2(0,0,dt);return;}
       const length=distance(p,target),speed=!wander&&gap>4?1.2:1;
       const pace=wander?Math.min(.84,STROLL+Math.max(0,gap-1.65)*.14):1;
-      const strength=Math.min(pace,Math.max(0,length-(direct&&!door?STOP_DISTANCE:0))/(WALK_SPEED*speed*dt));
+      const strength=Math.min(pace,Math.max(0,length-(direct&&!door&&!cross?STOP_DISTANCE:0))/(WALK_SPEED*speed*dt));
       const before={x:p.x,y:p.y};this.world.stepPlayer2(length?(target.x-p.x)/length*strength:0,length?(target.y-p.y)/length*strength:0,dt,speed);
       this.stuck=distance(p,before)<.001?this.stuck+dt:0;
       if(this.stuck>.6){this.path=[];this.search=null;this.cooldown=.2;this.stuck=0;}
