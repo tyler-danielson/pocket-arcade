@@ -67,6 +67,11 @@
   const neighborhood=ArcadeNeighborhood.create({ctx,world,day,project,getScale:()=>BASE*camera.zoom,systemFor,images,drawPlayer,shadow,
     load:src=>imageLoad(src).then(()=>{paintedState='';})});
   const seasons=neighborhood.town.seasons,shovels=seasons.tools;
+  const snowballs=ArcadeSnowballs.create({paths:ArcadeAttract.paths,town:ArcadeTown,world,
+    tools:shovels,g:ctx,project,getScale:()=>BASE*camera.zoom,visible(x,y){
+      const [u,v]=project(x,y);
+      return isVisible(u,v,0,0,24);
+    }});
   let winterWalks=null;
   function nearView(x,y){
     const [u,v]=project(x,y);
@@ -76,6 +81,13 @@
     if(world.area!=='street'||townZoom!==null||tour.active||ride||modalOpen()||!shovels.toggle(i))return false;
     paintedState=lastCardState='';
     toast('P'+(i+1)+(shovels.held(i)?' · Walk to push snow · BACK / '+(i?'O':'B')+' to build':' · Shovel set down'));
+    return true;
+  }
+  function snowAction(i){
+    if(shovels.held(i))return buildSnowman(i);
+    if(world.area!=='street'||townZoom!==null||tour.active||ride||modalOpen()||!seasons.covered)return false;
+    if(!snowballs.toss(i))return false;
+    paintedState=lastCardState='';
     return true;
   }
   function buildSnowman(i){
@@ -243,11 +255,13 @@
     if(!tour.active&&!passerby){
       ctx.beginPath();ctx.ellipse(p[0],p[1],s*.34,s*.2,0,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.stroke();
     }
-    if(pl.work?.lean){
-      ctx.save();ctx.translate(...p);ctx.rotate(pl.work.lean);ctx.translate(-p[0],-p[1]);
+    const pose=snowballs.pose(pl),lean=pose?.lean||pl.work?.lean;
+    if(lean){
+      ctx.save();ctx.translate(...p);ctx.rotate(lean);ctx.translate(-p[0],-p[1]);
     }
-    paintSprite(pl,p,s,second,passerby);
-    if(pl.work?.lean)ctx.restore();
+    paintSprite(pose?{...pl,facing:pose.facing}:pl,p,s,second,passerby);
+    if(lean)ctx.restore();
+    if(pose?.wind)snowballs.windup(pose,p[0],p[1],s);
     if(pl.work)shovels.drawWork(pl);
     if(world.area==='street')shovels.boots(pl,p[0],p[1],s);
     if(passerby)ctx.restore();
@@ -305,6 +319,7 @@
         if(seasons.covered&&camera.zoom*BASE>=12){
           winterWalks??=ArcadeAttract.winterWalks(shovels,ArcadeTown);
           winterWalks(actors,time,nearView);
+          snowballs.actors(actors,drawPlayer);
         }
       });
       return;
@@ -503,8 +518,9 @@
   function updateCard() {
     if(tour.active){lastCardState='';return;}
     const door=world.nearbyDoor(),bus=world.nearbyBus(),station=world.nearbyStation(),activity=world.nearbyActivity();
-    const tool=world.area==='street'&&townZoom===null&&seasons.covered&&!door&&!bus&&
-      (shovels.held(0)?'Drop shovel · BACK / B  '+shovels.buildHint(0):shovels.nearby()?'Pick up snow shovel':'');
+    const winter=world.area==='street'&&townZoom===null&&seasons.covered&&!door&&!bus;
+    const shovel=winter&&(shovels.held(0)?'Drop shovel · BACK / B  '+shovels.buildHint(0):shovels.nearby()?'Pick up snow shovel':'');
+    const tool=shovel||(winter&&snowballs.hint());
     const state=[tool,previews.frame(near?.id),world.area,bus?.id,door?.destination,activity?.id,station?.systemId,near?.id||'',nearTicket?.id||'',camera.x.toFixed(2),camera.y.toFixed(2),camera.zoom,width,height,modalOpen(),accessRevision].join('|');
     if(state===lastCardState)return;lastCardState=state;
     $('place-hint').hidden=(!tool&&!bus&&!door&&!station&&!activity)||modalOpen();
@@ -515,8 +531,9 @@
       if(src)hardware.src=src;
       else hardware.removeAttribute('src');
     }
+    $('place-hint').onclick=tool&&!shovel?()=>snowAction(0):inspect;
     if(tool){
-      $('place-hint').querySelector('.action-button').textContent='SELECT';
+      $('place-hint').querySelector('.action-button').textContent=shovel?'SELECT':'BACK';
       $('place-action').textContent=tool;
     }else if(bus||door||station||activity){
       const walkThrough=door&&!door.stair;
@@ -853,10 +870,15 @@
     }else padMenuDirection='';
     if(second.action&&!shovelButton&&!waking&&!startedInMenu&&!action&&!back)useShovel(1);
     shovelButton=!!second.action;
-    if(second.back&&!secondBack&&!waking&&!startedInMenu&&!second.action)buildSnowman(1);
+    if(second.back&&!secondBack&&!waking&&!startedInMenu&&!second.action)snowAction(1);
     secondBack=!!second.back;
     if((action||back)&&!padPressed&&!waking){
-      if(back){walk.cancel();const dialog=activeDialog();if(dialog)closeModal(dialog.id);else if(!buildSnowman(0))leaveTownMap();}
+      if(back){
+        const navigating=walk.walking,dialog=activeDialog();
+        walk.cancel();
+        if(dialog)closeModal(dialog.id);
+        else if(!navigating&&!snowAction(0))leaveTownMap();
+      }
       else if($('activity-dialog').open)activities.input('select');
       else if(modalOpen())activateMenuControl();
       else if(!modalOpen())inspect();
@@ -912,6 +934,8 @@
     const p2=world.player2,point2=project(p2.x,p2.y,world.heightAt(p2)),s2=BASE*camera.zoom;
     const secondVisible=world.together&&isVisible(point2[0]-s2*.6,point2[1]-s2*2.1,s2*1.2,s2*2.4,0);
     const animation=neighborhood.tick(dt,time,reducedMotion);
+    snowballs.tick(modalOpen()?0:dt,world.area==='street'&&seasons.covered&&!reducedMotion&&
+      townZoom===null&&camera.zoom*BASE>=12);
     if(!seasons.covered)winterWalks=null;
     const enabled=live&&live.permissionsCurrent&&display.screenArtwork&&access.connected&&!reducedMotion&&!world.place&&camera.zoom>=.55;
     const reels=previews.update(enabled?world.arcadeFloor.cabinets:[],world.player,near?.id,
@@ -972,7 +996,7 @@
       if(modalOpen()&&(k==='enter'||k==='e')&&!e.repeat){e.preventDefault();activateMenuControl();return;}
       if(e.target.matches('input,select,textarea')||modalOpen())return;
       if(k==='u'&&!e.repeat&&useShovel(1)){e.preventDefault();return;}
-      if((k==='b'||k==='o')&&!e.repeat&&buildSnowman(k==='b'?0:1)){e.preventDefault();return;}
+      if((k==='b'||k==='o')&&!e.repeat&&snowAction(k==='b'?0:1)){e.preventDefault();return;}
       if(movement.has(k)){e.preventDefault();keys.add(k);}if((k==='enter'||k==='e')&&!e.repeat&&!e.target.closest('button')){e.preventDefault();inspect();}});
     addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{walk.cancel();keys.clear();drag=null;canvas.classList.remove('dragging');});document.addEventListener('visibilitychange',()=>{if(document.hidden){walk.cancel();keys.clear();}});
     canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y};camera.follow=false;canvas.classList.add('dragging');updateCameraLabel();});
@@ -1008,7 +1032,7 @@
   }
   async function init() {imageLoad('isometric-assets/town/entrance.webp').then(()=>{paintedState='';});resize();refreshLibrary();listen();interiors=ArcadeInteriors.create({ctx,project,world,images,decor:window.ARCADE_DECOR,getZoom:()=>camera.zoom,getViewport:()=>({width,height})});architecture=ArcadeArchitecture.create({ctx,project,world,getZoom:()=>camera.zoom,reveal,colorFor});const paths=[...new Set([...ArcadeBus.assets,...Object.values(cabinetGeometry.sprites.cabinets).map(s=>s.src),(sprites.player||sprites.visitor).src,sprites.player2.src])];await Promise.all(paths.map(imageLoad));if(document.fonts)await document.fonts.ready;ready=true;$('loading').hidden=true;recenter(true);requestAnimationFrame(frame);canvas.focus({preventScroll:true});}
   // Readable diagnostic surface for local and installed acceptance checks.
-  window.arcadeDemo={world,camera,project,inverse,shovels,visit,overview,recenter,openGame,images,get ready(){return ready;},get state(){return {area:world.area,busStop:world.nearbyBus()?.name||null,block:world.villageBlock?.name||null,touring:tour.active,tourStop:tour.destination,previews:previews.stats(),dailyGame:day.id,townLighting:day.light.mode,...seasons.state,arcadeLevel:world.levels[world.area]?.code||null,houseRoom:world.houseRoom?.name||null,elevation:world.heightAt(world.player),station:world.nearbyStation()?.systemId||null,door:world.nearbyDoor()?.destination||null,layoutMode:world.layoutMode,ticketNearby:nearTicket?.id||null,games:world.games.length,rooms:world.rooms.length,player:{...world.player},player2:{...world.player2},player2Area:world.player2Area,player2Site:world.player2Site,player2Offscreen,player2Mode:follower.mode,availableGames:world.games.filter(g=>g.unlocked!==false).length,access:access&&{...access},nearby:near?.id||null,currentRoom:currentRoom?.id||null,roomReveals:Object.fromEntries(roomReveals),drawnCabinets,occludedCabinets,frameMs,spriteCache:cabinetCache.size,cabinetLabels:cabinetLabels.stats(),nearbyCabinetLabels:nearbyCabinetLabels.stats(),cabinetArtwork:cabinetArtwork.stats(),marquees:cabinetMarquees.stats(),animatedMarquees,marqueeTime,displaySettings:{...display},renderedFrames,geometryBuilds,materialCache:interiors?.getCacheStats?.()};}};
+  window.arcadeDemo={world,camera,project,inverse,shovels,snowballs,visit,overview,recenter,openGame,images,get ready(){return ready;},get state(){return {area:world.area,busStop:world.nearbyBus()?.name||null,block:world.villageBlock?.name||null,touring:tour.active,tourStop:tour.destination,previews:previews.stats(),dailyGame:day.id,townLighting:day.light.mode,...seasons.state,arcadeLevel:world.levels[world.area]?.code||null,houseRoom:world.houseRoom?.name||null,elevation:world.heightAt(world.player),station:world.nearbyStation()?.systemId||null,door:world.nearbyDoor()?.destination||null,layoutMode:world.layoutMode,ticketNearby:nearTicket?.id||null,games:world.games.length,rooms:world.rooms.length,player:{...world.player},player2:{...world.player2},player2Area:world.player2Area,player2Site:world.player2Site,player2Offscreen,player2Mode:follower.mode,availableGames:world.games.filter(g=>g.unlocked!==false).length,access:access&&{...access},nearby:near?.id||null,currentRoom:currentRoom?.id||null,roomReveals:Object.fromEntries(roomReveals),drawnCabinets,occludedCabinets,frameMs,spriteCache:cabinetCache.size,cabinetLabels:cabinetLabels.stats(),nearbyCabinetLabels:nearbyCabinetLabels.stats(),cabinetArtwork:cabinetArtwork.stats(),marquees:cabinetMarquees.stats(),animatedMarquees,marqueeTime,displaySettings:{...display},renderedFrames,geometryBuilds,materialCache:interiors?.getCacheStats?.()};}};
   Object.defineProperty(window.arcadeDemo,'profileMotionActive',{get:()=>!!profileTransition});
   Object.defineProperty(window.arcadeDemo,'busRide',{get:()=>ride&&({from:ride.from.id,to:ride.route.to.id,elapsed:ride.elapsed,transferred:ride.transferred})});
   if(!live){previewDay();setInterval(previewDay,30000);}

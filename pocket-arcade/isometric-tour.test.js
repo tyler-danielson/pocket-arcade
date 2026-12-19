@@ -190,10 +190,11 @@ test('failed routes skip the destination, back off and respect layout changes', 
   assert.equal(tour.active,false);
 });
 
-function controls(live=null) {
+function controls(live=null,holding=()=>true) {
   const fs=require('node:fs'), vm=require('node:vm');
   const source=fs.readFileSync(require.resolve('./isometric-prototype.js'), 'utf8');
-  const actual=source.slice(source.indexOf('function gamepadInput()'),source.indexOf('function frame(now)'));
+  const actual=source.slice(source.indexOf('function snowAction(i)'),source.indexOf('function buildSnowman(i)'))+
+    source.slice(source.indexOf('function gamepadInput()'),source.indexOf('function frame(now)'));
   const pads=[0,1].map(()=>({axes:[0,0,.98],buttons:Array.from({length:20},()=>({pressed:false}))}));
   const tour=new CabinetTour(arcade()), actions=[];
   const read=vm.runInNewContext(actual+'\ngamepadInput', {
@@ -201,6 +202,8 @@ function controls(live=null) {
     modalOpen:()=>false,keys:new Set(),tour,performance:{now:()=>451},
     padPressed:false,shovelButton:false,secondBack:false,useShovel:i=>actions.push('shovel '+i),
     buildSnowman:i=>{actions.push('build '+i);return false;},
+    world:tour.world,ride:null,townZoom:null,seasons:{covered:true},shovels:{held:holding},
+    snowballs:{toss:i=>{actions.push('throw '+i);return true;}},paintedState:'',lastCardState:'',
     padMenuDirection:'', $:()=>({open:false}),inspect:()=>actions.push('select'),
     walk:{cancel:()=>actions.push('cancel')},activeDialog:()=>null,leaveTownMap:()=>actions.push('back')
   });
@@ -349,6 +352,16 @@ test('Sunset overnight reconnect: ignore stuck js0 down and preserve both physic
   physical=[null,{axes:[1,0],buttons:[]}];
   assert.deepEqual([...read()],[0,0,1,0]);
   assert.deepEqual(actions,[]);
+});
+
+test('simultaneous Back presses throw or build once according to each player’s shovel',()=>{
+  for(const builder of [0,1]){
+    const {tour,pads,read,actions}=controls(null,i=>i===builder);
+    tour.world.area='street';
+    for(const pad of pads)pad.buttons[1].pressed=true;
+    read();read();read();
+    assert.deepEqual(actions.filter(x=>/^(throw|build)/.test(x)).sort(),['build '+builder,'throw '+(1-builder)]);
+  }
 });
 
 test('both players get one build action per Back press, including a held button',()=>{

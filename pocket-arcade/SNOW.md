@@ -7,6 +7,7 @@ Walk out of the arcade and look for a red shovel with a gold chevron just to the
 | Pick up or put down a shovel | Select, E or Enter | Second controller action button or U |
 | Push snow | Walk with the stick, WASD or arrows | Walk with the second stick or IJKL |
 | Build one snowman layer while holding a shovel | Back or B | Second controller Back button or O |
+| Throw a snowball during a nearby fight, empty-handed | Back or B | Second controller Back button or O |
 
 ## Build together
 
@@ -23,6 +24,12 @@ For the local HTML demo, append `?season=winter&weather=snow` to the page addres
 On a snowy day, follow the sidewalk from the arcade toward the console house. Look for a neighbor with a teal shovel near the pizza shop. Some walkers pause to clear the sidewalk, pack a snowman in three stages and continue on their way. Fresh snowfall can bring them back to clear the same stretch. The red shovels are always for players.
 
 Neighbors leave your builds alone. They can use up to 10 of the 32 snowman spots. If you fill the town, your next build replaces a neighbor's snowman first. Reduced motion turns off the ambient walkers.
+
+## Join a snowball fight
+
+Watch the sidewalk near the pizza shop or follow a pair of walkers in the parks. When they stop to trade snowballs, put down your shovel and tap Back to throw at the nearest participant. On a keyboard, use B for player one or O for player two. Player one can also click the snowball prompt.
+
+Neighbors return fire only to players who join in. Move after a throw leaves their hands to dodge it. Each hit you land earns one point. The two players have separate scores and can play together. Hits never interrupt walking. Stop throwing for eight seconds to drop out. The scores last until you leave the street view or the snow clears.
 
 ## Walking and driving through banks
 
@@ -49,4 +56,4 @@ The [Blender model generator](art/build_winter.py) builds three snowman stages a
 
 ## Checks
 
-Run `node --test isometric-depth.test.js isometric-winter.test.js isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js` from this directory. The tests cover camera visibility, footpaths, tire ruts, traffic density, refilling, plow routes, snowman construction, shoveling and reduced motion.
+Run `node --test isometric-depth.test.js isometric-winter.test.js isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js isometric-neighbors.test.js isometric-snowballs.test.js` from this directory. The tests cover camera visibility, footpaths, tire ruts, traffic density, refilling, plow routes, snowman construction, shoveling, snowball fights and reduced motion.
