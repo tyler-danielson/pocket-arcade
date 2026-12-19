@@ -51,23 +51,28 @@ const center=site=>({x:site.x+site.w/2+(site.id==='beacon'?1.5:0),
   y:pinY[site.id]??(site.y+site.h/2)});
 // Generated from isometric-harbor.js by art/sync_erie_roads.cjs.
 const erieRoads=[
-  ["E RIDGE RD",3.7,[[-57,-100],[-57,-19],[-55,2],[-48,18],[-35,35],[-32.7,47.6],[-26.25,56.81],[-26.25,119]]],
-  ["PLUM ST",1.65,[[-53.7,-97],[-53.7,-91],[-52.8,-90],[-50.3,-90]]],
+  ["E RIDGE RD",3.7,[[-57,-100],[-57,18],[-56,24],[-51,29],[-34,29],[-34,45],[-26.25,55],[-26.25,119]]],
+  ["",1.85,[[-5.2,-4.98],[-5.2,1.45],[-7,3.25],[-7,7.35]]],
+  ["",2.8,[[-57,11.45],[-36,11.45],[-31.9,7.35],[-29,7.35]]],
+  ["",2.8,[[-34,29],[-31.35,26.35],[-29,26.35]]],
+  ["",2.2,[[-45,80.35],[-26.25,80.35]]],
+  ["",2.2,[[48,-47],[61.5,-47]]],
+  ["",1.36,[[-7,36.75],[-7,37.56],[13.1,37.56]]],
   ["GREEN ST",1.7,[[-50.3,-97],[-50.3,-87]]],
   ["PINE ST",1.86,[[-46.8,-97],[-46.8,-87]]],
   ["MAIN ST",2.57,[[-41.3,-100],[-41.3,-26.7]]],
-  ["HIGH ST",2.45,[[-34.6,-100],[-35.8,-96.8],[-35.8,-24]]],
+  ["HIGH ST",2.45,[[-35.8,-100],[-35.8,-97],[-35.8,-24]]],
   ["SPRING ST",2.17,[[-31.5,-70],[-31.5,-15],[-30.56,-14],[20,-14]]],
   ["CHESTNUT ST",2.69,[[-26.6,-97],[-26.6,-8.8]]],
   ["RIVER ST",2.72,[[-20.6,-97],[-20.6,-6.85]]],
   ["ORCHARD ST",4.09,[[-5.2,-100],[-5.2,-6.85]]],
   ["CEDAR ST",3.15,[[19.47,-100],[19.47,-6.85]]],
-  ["SILVER ST",2.76,[[-57,-97],[26.2,-97],[27.6,-96],[27.6,-87]]],
+  ["SILVER ST",2.76,[[-57,-97],[30,-97]]],
   ["GOLD ST",3,[[-57,-87],[37.55,-87]]],
   ["POPLAR ST",3,[[-44.1,-70],[19.47,-70]]],
   ["STONE ST",3,[[-57,-44],[20.27,-44]]],
   ["BIRCH ST",2.84,[[-57,-33],[20.38,-33]]],
-  ["GROVE DR",1.96,[[-53.1,-33],[-53.1,-25.2],[-49.35,-22.5],[-47.2,-22.5],[-46.32,-23.6],[-46.32,-33]]],
+  ["PLAZA DR",1.9,[[-53.1,-33],[-53.1,-26],[-46.32,-26],[-46.32,-33]]],
   ["CLOUD ST",2.68,[[-31.5,-23.4],[20.51,-23.4]]],
   ["DAWN ST",2.68,[[-26.6,-8.8],[-23.2,-6.85],[23.4,-6.85],[25.46,-8.63],[25.46,-11.24]]],
   ["S ORCHARD ST",2.31,[[-5.2,-6.85],[-5.2,-4.98]]],
@@ -82,16 +87,9 @@ const erieRoads=[
   ["HARBOR PKWY",4.32,[[-26.25,114.07],[6.51,114.07],[11.47,112.89],[16.61,110.43],[25,105.45],[48.712,75.734],[51.42,73],[55.77,71.24],[61,70.41]]],
   ["OCEAN ST",2.77,[[-9.96,114.07],[-9.96,103.31],[1.22,101.88],[9.26,102.6],[15.66,103.75],[25,105.45],[39.576,117.081]]],
   ["HILL ST",2.18,[[29.559,109.088],[52.204,80.709],[52.011,78.481],[50.095,76.953]]],
-  ["ELM PL",1.78,[[37.592,89.669],[42.151,93.307]]],
-  ["MINT PL",1.67,[[47.438,101.391],[52.161,105.16]]],
-  ["PORT ST",2.16,[[56.885,89.551],[41.416,108.937],[41.55,110.887]]],
-  ["SAIL PL",1.67,[[51.812,95.909],[57.083,100.115]]],
-  ["FIN CT",1.67,[[55.768,90.951],[59.553,93.971]]],
-  ["LAKE ST",2,[[41.55,110.887],[48.932,116.778]]],
-  ["PARK DR",1.8,[[44.592,113.314],[40.455,118.499],[38.251,118.903]]],
-  ["LEAF CIR",1.8,[[28.386,108.152],[25.426,108.542],[20.814,114.321],[24.083,116.929],[28.694,111.15],[25.426,108.542]]],
-  ["FOAM ST",1.95,[[33.469,112.208],[30.33,116.141]]],
-  ["LEAF ST",1.8,[[28.694,111.15],[35.811,116.828]]]
+  ["TIDE ST",2,[[33.927,103.614],[45.79,113.08]]],
+  ["REEF WAY",2,[[46.407,87.974],[58.27,97.44]]],
+  ["PORT ST",2.1,[[36.73,114.81],[57.322,89.004]]]
 ];
 function regionalMap(plan,region,rect,dot,stroke,g){
   const north=region===regions[0];
@@ -155,8 +153,8 @@ function districtTabs(chart,choose){
   };
 }
 
-// The cabinet sends only the remaining walk, using the current map's
-// coordinates. A bus ride is a stop-to-stop connection, not a GPS trace.
+// Walking and driving share map coordinates. Measure distance before
+// projecting to pixels so resizing the panel never moves a bus to a turn.
 const footColor='#62ffdc',busColor='#ffb347',ink='#0a1927';
 function activeRoute(state){
   const w=state?.walk;
@@ -174,6 +172,19 @@ function routeDot(g,x,y,c,r){
   g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fillStyle=c;g.fill();
   g.strokeStyle=ink;g.lineWidth=2.5;g.stroke();
 }
+function busPosition(points,progress){
+  const spans=points.slice(1).map(([x,y],i)=>Math.hypot(x-points[i][0],y-points[i][1]));
+  let remaining=progress*spans.reduce((sum,n)=>sum+n,0);
+  for(let i=0;i<spans.length;i++){
+    if(remaining<=spans[i]||i===spans.length-1){
+      const t=spans[i]?Math.min(1,remaining/spans[i]):0;
+      const p=points[i].map((v,k)=>v+(points[i+1][k]-v)*t);
+      return {p,past:[...points.slice(0,i+1),p],ahead:[p,...points.slice(i+1)]};
+    }
+    remaining-=spans[i];
+  }
+  return {p:points[0],past:[],ahead:[]};
+}
 function routeOverlay(g,route,x,y,overview=false){
   if(!route)return;
   const {path,bus,after,phase}=route;
@@ -181,15 +192,22 @@ function routeOverlay(g,route,x,y,overview=false){
   routeLine(g,path,x,y);
   routeLine(g,after,x,y);
   if(bus){
-    const {from,to,progress:t}=bus;
-    const a=x(from[0]),b=y(from[1]),u=x(to[0]),v=y(to[1]);
-    const px=a+(u-a)*t,py=b+(v-b)*t;
-    if(t>0){
-      g.strokeStyle='#0e2339a6';g.lineWidth=4;
-      g.beginPath();g.moveTo(a,b);g.lineTo(px,py);g.stroke();
+    const {from,to,progress,roads}=bus;
+    const {p,past,ahead}=busPosition(roads||[from,to],progress);
+    const px=x(p[0]),py=y(p[1]);
+    if(progress>0){
+      g.save();g.globalAlpha=.45;routeLine(g,past,x,y,false);g.restore();
     }
-    routeLine(g,[[px,py],[u,v]],z=>z,z=>z,false);
-    for(const [cx,cy] of [[a,b],[u,v]])routeDot(g,cx,cy,busColor,6);
+    routeLine(g,ahead,x,y,false);
+    // Connect the sidewalk boarding pads to the curb. Keep the moving
+    // symbol on the road, including while the doors open at either stop.
+    for(const [pad,curb] of [[from,roads?.[0]||from],[to,roads?.at(-1)||to]]){
+      const a=x(pad[0]),b=y(pad[1]),u=x(curb[0]),v=y(curb[1]);
+      g.beginPath();g.moveTo(a,b);g.lineTo(u,v);
+      g.strokeStyle=ink;g.lineWidth=5;g.stroke();
+      g.strokeStyle=busColor;g.lineWidth=2;g.stroke();
+      routeDot(g,a,b,busColor,6);
+    }
     if(phase==='ride'){
       routeDot(g,px,py,busColor,14);
       g.fillStyle=ink;g.beginPath();g.roundRect(px-7,py-8,14,15,3);g.fill();
@@ -231,13 +249,13 @@ function routeKey(node,route){
 
 function tripView(route,canvas){
   const points=[...route.path,...(route.after||[])];
-  if(route.bus)points.push(route.bus.from,route.bus.to);
+  if(route.bus)points.push(route.bus.from,route.bus.to,...(route.bus.roads||[]));
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
   const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
   const ratio=canvas.clientWidth/Math.max(1,canvas.clientHeight);
   const height=Math.min(220,Math.max(28,bottom-top+16,(right-left+19)/Math.max(.8,ratio)));
-  const width=Math.min(122,Math.max(40,right-left+19,height*ratio));
-  return {all:true,width,height,left:Math.max(-60.5,Math.min(61.5-width,(left+right-width)/2)),
+  const width=Math.min(130,Math.max(40,right-left+19,height*ratio));
+  return {all:true,width,height,left:Math.max(-62,Math.min(68-width,(left+right-width)/2)),
     top:Math.max(-101,Math.min(119-height,(top+bottom-height)/2))};
 }
 function stopName(state,[x,y]){
@@ -258,15 +276,32 @@ function tripScene(canvas,state,site,view){
   // Give the destination first choice of space, then fit stop names
   // beside their markers without covering the last walk or each other.
   const labels=[],end=routeEnd(route);
+  const occupied=[];
+  for(const line of [route.path,route.after,route.bus?.roads]){
+    if(!line)continue;
+    let prev;
+    for(const [u,v] of line){
+      const a=x(u),b=y(v);
+      if(prev){
+        const n=Math.min(160,Math.ceil(Math.hypot(a-prev.x,b-prev.y)/8));
+        for(let j=1;j<n;j++)occupied.push({x:prev.x+(a-prev.x)*j/n,y:prev.y+(b-prev.y)*j/n});
+      }
+      prev={x:a,y:b};occupied.push(prev);
+    }
+  }
+  if(route.bus)for(const [u,v] of [route.bus.from,route.bus.to])occupied.push({x:x(u),y:y(v)});
   function label(text,at,away,stop=false){
     if(!text)return;
-    const a=x(at[0]),b=y(at[1]),cy=Math.max(18,Math.min(h-18,b));
+    const a=x(at[0]),b=y(at[1]);
     g.font=stop?'bold 12px system-ui':'bold 14px system-ui';
     g.textAlign='center';g.textBaseline='middle';
     const span=Math.min(w*.45,g.measureText(text).width+18);
-    for(const side of (away&&away[0]>at[0]?[-1,1]:[1,-1])){
-      const cx=a+side*(span/2+(stop?24:16));
-      if(cx-span/2<6||cx+span/2>w-6)continue;
+    const left=away&&away[0]>at[0],dx=(left?-1:1)*(span/2+(stop?24:16));
+    const centered=Math.max(span/2+7,Math.min(w-span/2-7,a));
+    const dy=b<h/2?31:-31;
+    for(const [cx,cy] of [[a+dx,b],[a-dx,b],[centered,b+dy],[centered,b-dy]]){
+      if(cx-span/2<6||cx+span/2>w-6||cy<17||cy>h-17)continue;
+      if(occupied.some(p=>Math.abs(p.x-cx)<span/2+12&&Math.abs(p.y-cy)<24))continue;
       if(labels.some(p=>Math.abs(p.x-cx)<(p.span+span)/2+5&&Math.abs(p.y-cy)<28))continue;
       labels.push({x:cx,y:cy,span});
       g.fillStyle=ink;g.beginPath();g.roundRect(cx-span/2,cy-12,span,24,7);g.fill();
@@ -424,6 +459,16 @@ function townScene(canvas, state, selected, region, view=region) {
     for(const [x,y] of [[-27,11.5],[-11.4,11.5],[-27,22],[-11.4,22],[-2.5,11.9],[17.5,11.9],[17.5,22],[26.2,22],[42,22],[-11.8,30.5],[26.2,30.5],[42,30.5]]){
       dot(x+.2,y+.35,1.03,'#133544');dot(x,y,.97,'#328c68');dot(x-.18,y-.32,.62,'#60bb78');
     }
+  }
+  // Shared drives cross district boundaries and must stay visible on
+  // top of both the village blocks and the outlying park backgrounds.
+  for(const [name,width,points] of erieRoads){
+    if(name)continue;
+    for(let i=1;i<points.length;i++)stroke(...points[i-1],...points[i],'#243245',width);
+  }
+  if(view.all&&view.left+view.width>61.5){
+    stroke(63.98,-100,63.98,119,'#142536',5);
+    for(const y of [-47,7.35])stroke(61.5,y,63.98,y,'#142536',4.3);
   }
   for(const loc of plan.locations){
     if(regionOf(loc.entry.y)!==region)continue;

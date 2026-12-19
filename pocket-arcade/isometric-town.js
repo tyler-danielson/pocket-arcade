@@ -242,8 +242,13 @@
   const townBlocks=[];
   blocks((x,y,w,h,color)=>townBlocks.push({x,y,w,h,color,id:color==='#252b48'?'road':'block'}));
   harbor.setup({place,add,furnish,props,frames,frame,destinations,blocks:townBlocks});
+  const busRoads=[
+    ...harbor.streets.map(([,width,points])=>points),
+    ...roadX.map(x=>[[x,roadY[0]],[x,36.75]]),
+    ...roadY.map(y=>[[-29,y],[61.5,y]])
+  ];
   const village=villageKit.create({...streets,...harbor.sizes,
-    soda:[3.55,1.87,3.1],fruit:[3.55,1.87,3.1],lantern:[.66,.66,4.5],fountain:[4.22,4.22,3]});
+    soda:[3.55,1.87,3.1],fruit:[3.55,1.87,3.1],lantern:[.66,.66,4.5],fountain:[4.22,4.22,3]},busRoads);
   place.obstacles.push(...villageKit.stops);
   for(const [key,x,y] of [['streetlight',56,4],['sakura',46.6,12.1],['picnic',49,16],
     ['linden',46.6,20.3],['rosebench',57,12.4],['maple',59,18],['streetlight',50,22.8],

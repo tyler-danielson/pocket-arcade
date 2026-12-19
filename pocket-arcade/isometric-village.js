@@ -30,7 +30,88 @@
     stop('east','East Market',51,4.12),stop('square','Clock Square',10,24.93),
     stop('creek','Creek Crossing',49,-49.52),stop('grove','West Grove',-44,78.17)];
   const busRect=s=>({id:'bus',name:s.name,x:s.x-s.w/2,y:s.y-s.h/2,w:s.w,h:s.h,color:'#ffd375'});
-  function create(sizes){
+  // Split the street centerlines at intersections and at the boarding
+  // bays. Search only for the chosen ride, never for every candidate stop.
+  function roadPath(lines,from,to){
+    const segments=[],nodes=new Map();
+    function vertex(x,y){
+      const key=Math.round(x*1e5)+','+Math.round(y*1e5);
+      if(!nodes.has(key))nodes.set(key,{x,y,edges:[],cost:Infinity});
+      return nodes.get(key);
+    }
+    function split(s,t){
+      const p=vertex(s.x+t*s.dx,s.y+t*s.dy);
+      s.cuts.set(p,t);
+      return p;
+    }
+    for(const points of lines)for(let i=1;i<points.length;i++){
+      const [x,y]=points[i-1],dx=points[i][0]-x,dy=points[i][1]-y;
+      if(!dx&&!dy)continue;
+      const s={x,y,dx,dy,cuts:new Map()};
+      split(s,0);split(s,1);
+      for(const b of segments){
+        const det=dx*b.dy-dy*b.dx;
+        if(Math.abs(det)<1e-8)continue;
+        const u=b.x-x,v=b.y-y;
+        const t=(u*b.dy-v*b.dx)/det,r=(u*dy-v*dx)/det;
+        if(t< -1e-8||t>1+1e-8||r< -1e-8||r>1+1e-8)continue;
+        split(s,t);split(b,r);
+      }
+      segments.push(s);
+    }
+    function curb(p){
+      let best,gap=Infinity,at;
+      for(const s of segments){
+        const u=p.x-s.x,v=p.y-s.y;
+        const t=Math.max(0,Math.min(1,(u*s.dx+v*s.dy)/(s.dx*s.dx+s.dy*s.dy)));
+        const d=Math.hypot(u-t*s.dx,v-t*s.dy);
+        if(d<gap){gap=d;best=s;at=t;}
+      }
+      return split(best,at);
+    }
+    const start=curb(from),goal=curb(to);
+    for(const s of segments){
+      const row=[...s.cuts.keys()].sort((a,b)=>s.cuts.get(a)-s.cuts.get(b));
+      for(let i=1;i<row.length;i++){
+        row[i].edges.push(row[i-1]);row[i-1].edges.push(row[i]);
+      }
+    }
+    const open=new Set([start]);
+    start.cost=0;
+    while(open.size){
+      let p;
+      for(const n of open)if(!p||n.cost<p.cost)p=n;
+      if(p===goal){
+        const path=[];
+        for(;p;p=p.prev)path.push({x:p.x,y:p.y});
+        return path.reverse();
+      }
+      open.delete(p);
+      for(const q of p.edges){
+        const cost=p.cost+distance(p,q);
+        if(cost>=q.cost)continue;
+        q.cost=cost;q.prev=p;open.add(q);
+      }
+    }
+    return [];
+  }
+  // The edge avenue connects the creek shelter to the two village
+  // streets. Extend only the necessary grid lines for an outlying stop,
+  // even when it is thousands of blocks away.
+  function shuttlePath(roads,from,to){
+    const east=X+4*W+2.48,west=X-W+2.48;
+    const avenue=j=>Y+j*H+ROAD;
+    const lines=[...roads,[[61.5,-47],[east,-47],[east,avenue(5)],[61.5,avenue(5)]]];
+    const i=column(from.x),j=row(from.y);
+    if(outside(i,j)){
+      const side=i<0?west:east;
+      const y=avenue(j),join=i<0?avenue(9):avenue(5);
+      lines.push([[from.x,y],[side,y]],[[side,y],[side,join]]);
+      if(i<0)lines.push([[west,join],[-45,join]]);
+    }
+    return roadPath(lines,from,to);
+  }
+  function create(sizes,roads=[]){
     const cache=new Map();
     function generate(i,j){
       const rng=random(i,j),pick=a=>a[Math.floor(rng()*a.length)];
@@ -163,6 +244,8 @@
         for(const route of routes(stop,back,false)){
           if(!stops.includes(route.to))continue;
           const legs=rideLegs(stop,route,point);
+          let path;
+          legs[1].roadPath=()=>path??=shuttlePath(roads,stop,route.to);
           legs[0].companion={x:stop.x-.55,y:point.y};
           rides.push(legs);
         }

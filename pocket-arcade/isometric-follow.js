@@ -205,6 +205,8 @@
         if(aboard||via.shelter){
           const from=aboard?{x:ride.from.x+.45,y:ride.from.landing.y}:via.point;
           route.bus={from:point(from),to:point(arrival.point),progress:aboard?ride.progress:0};
+          const roads=arrival.roadPath?.();
+          if(roads?.length)route.bus.roads=mapLine(roads[0],roads.slice(1),point);
         }
       }
       return route;

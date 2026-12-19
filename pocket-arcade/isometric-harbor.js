@@ -44,6 +44,14 @@
   }
   const streets=[
     ['E RIDGE RD',3.7,[[-57,-100],[-57,18],[-56,24],[-51,29],[-34,29],[-34,45],[-26.25,55],[-26.25,119]]],
+    // Walkable shuttle drives link the village grid to the main roads
+    // and the stops at the ends of shared access paths.
+    ['',1.85,[[-5.2,-4.98],[-5.2,1.45],[-7,3.25],[-7,7.35]],'shared'],
+    ['',2.8,[[-57,11.45],[-36,11.45],[-31.9,7.35],[-29,7.35]],'shared'],
+    ['',2.8,[[-34,29],[-31.35,26.35],[-29,26.35]],'shared'],
+    ['',2.2,[[-45,80.35],[-26.25,80.35]],'shared'],
+    ['',2.2,[[48,-47],[61.5,-47]],'shared'],
+    ['',1.36,[[-7,36.75],[-7,37.56],[13.1,37.56]],'shared'],
     ['GREEN ST',1.7,[[-50.3,-97],[-50.3,-87]]],
     ['PINE ST',1.86,[[-46.8,-97],[-46.8,-87]]],
     ['MAIN ST',2.57,[[-41.3,-100],[-41.3,-26.7]]],
@@ -228,7 +236,7 @@
   }
   // The walking grid checks thousands of nearby points. Reject distant
   // street segments by their bounds before projecting onto a centerline.
-  const segments=streets.flatMap(([,width,points])=>points.slice(1).map(([x,y],i)=>{
+  const segments=streets.filter(r=>r[3]!=='shared').flatMap(([,width,points])=>points.slice(1).map(([x,y],i)=>{
     const [a,b]=points[i],u=x-a,v=y-b,r=width/2;
     return {a,b,u,v,r,length2:u*u+v*v,left:Math.min(a,x)-r,right:Math.max(a,x)+r,
       top:Math.min(b,y)-r,bottom:Math.max(b,y)+r};

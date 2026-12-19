@@ -122,6 +122,33 @@ function mapWalk(w){
   walk.streets=traffic.streets(roads,grid,village,town.sidewalk,new Map());
   return {walk,roads,grid};
 }
+test('every scheduled bus route follows connected streets from curb to curb',()=>{
+  const rides=village.kioskRides(center);
+  assert.equal(rides.length,24);
+  for(const [pickup,arrival] of rides){
+    const name=pickup.shelter+' to '+pickup.to;
+    const path=arrival.roadPath();
+    assert.ok(path.length>=2,name);
+    assert.equal(path,arrival.roadPath(),'reuse geometry on each update');
+    const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    assert.ok(gap(path[0],pickup.point)<7&&gap(path.at(-1),arrival.point)<7,name);
+    if(pickup.shelter==='center'&&pickup.to==='south'){
+      assert.ok(path.some(p=>p.x===-7&&p.y===26.35));
+      assert.ok(path.some(p=>p.x===-26.25&&p.y===61.49));
+      assert.ok(path.every(p=>p.y<38||p.y>48||p.x< -29),'stay off the water');
+    }
+    const reverse=rides.find(([a])=>a.shelter===pickup.to&&a.to===pickup.shelter);
+    if(reverse)assert.deepEqual(path,[...reverse[1].roadPath()].reverse(),name);
+  }
+  for(const [i,j] of [[4,6],[-3,9],[1,-1],[3,13],[15,101],[-20,-88]]){
+    const stop=village.block(i,j).bus;
+    for(const [,arrival] of village.kioskRides(stop)){
+      const path=arrival.roadPath();
+      assert.ok(path.length>=2&&path.length<64);
+      assert.ok(Math.hypot(path[0].x-stop.x,path[0].y-stop.y)<5);
+    }
+  }
+});
 test('map routes compare the walks to and from the bus, including sidewalk detours',()=>{
   const w=at(center),{walk}=mapWalk(w);
   function plan(location){
@@ -196,6 +223,8 @@ test('Walk To leaves the arcade, meets at the shelter, rides once and finishes o
       const goal=w.destination('fields').goal;
       assert.equal(route.phase,'wait');
       assert.equal(route.bus.progress,0);
+      assert.ok(route.bus.roads.length>=5);
+      assert.ok(route.bus.roads.some(([x,y])=>x===-7&&y===26.35));
       assert.deepEqual(route.after[0],route.bus.to);
       assert.deepEqual(route.after.at(-1),[goal.x,goal.y]);
       stops=route.bus;

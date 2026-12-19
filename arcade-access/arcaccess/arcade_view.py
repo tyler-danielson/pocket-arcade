@@ -72,6 +72,8 @@ def route_preview(raw):
             if not 0 <= progress <= 1:
                 return None
             route['bus'] = {'from': point(bus['from']), 'to': point(bus['to']), 'progress': progress}
+            if 'roads' in bus:
+                route['bus']['roads'] = line(bus['roads'])
         return route
     except (KeyError, ValueError, TypeError, OverflowError):
         return None

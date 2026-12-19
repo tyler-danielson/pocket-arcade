@@ -89,6 +89,19 @@ test('a tour follows the street and floor, then leaves the art as soon as walkin
   assert.equal(p.view(),'town');
 });
 
+test('the moving bus follows distance around turns and keeps completed bends behind it', () => {
+  const script=fs.readFileSync(path.join(__dirname,'../display/pi-map.js'),'utf8')
+    .replaceAll('export function ', 'function ');
+  const sample=vm.runInNewContext(script+'\nbusPosition');
+  const road=[[2,1],[2,9],[6,9],[6,17]];
+  const position=t=>JSON.parse(JSON.stringify(sample(road,t)));
+  assert.deepEqual(position(0).p,road[0]);
+  assert.deepEqual(position(.4).p,road[1]);
+  assert.deepEqual(position(.5),{p:[4,9],past:[[2,1],[2,9],[4,9]],ahead:[[4,9],[6,9],[6,17]]});
+  assert.deepEqual(position(.9).p,[6,15]);
+  assert.deepEqual(position(1).p,road.at(-1));
+});
+
 test('the tour keeps the player in the visible map district and leaves manual browsing alone', () => {
   const script = fs.readFileSync(path.join(__dirname,'../display/pi-map.js'),'utf8')
     .replaceAll('export function ', 'function ');

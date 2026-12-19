@@ -72,11 +72,14 @@ class ArcadeViewTests(unittest.TestCase):
         order = dict(location='home', mode='walk')
         first = self.view.request_walk(order)['walk']
         route = {'phase':'ride', 'path':[[0, 0]], 'after':[[12, 0], [15, 0]],
-                 'bus':{'from':[0, 0], 'to':[12, 0], 'progress':0.5}}
+                 'bus':{'from':[0, 0], 'to':[12, 0], 'progress':0.5,
+                        'roads':[[0, 2], [4, 2], [4, 4], [12, 4]]}}
         frame.update(walk=dict(first, status='walking'), route=dict(route, ignored=True))
         self.assertNotIn('route', self.view.update(frame)['walk'])
         self.assertEqual(self.view.companion()['walk']['route'], route)
         for bad in [dict(route, path=[[0, 0]]*385), dict(route, after=[[float('nan'), 2]]),
+                    dict(route, bus=dict(route['bus'], roads=[[1, 2]]*385)),
+                    dict(route, bus=dict(route['bus'], roads=[[1, False]])),
                     dict(route, bus=dict(route['bus'], progress=1.2)), dict(route, phase='invalid')]:
             self.view.update(dict(frame, route=bad))
             state = self.view.companion()['walk']
