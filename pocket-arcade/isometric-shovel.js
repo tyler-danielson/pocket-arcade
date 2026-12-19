@@ -631,11 +631,7 @@
     function drawSnowman(m,image){
       const s=getScale()*.78,[u,v]=project(m.x,m.y);
       g.save();
-      const behind=world.visitors.some(p=>{
-        const x=m.x-p.x,y=m.y-p.y;
-        return abs(x-y)<1.14&&x+y>0&&x+y<m.stage*1.45;
-      });
-      if(behind)g.globalAlpha=.45;
+      g.globalAlpha=1;
       g.fillStyle='#32558c61';g.beginPath();
       g.ellipse(u,v,s*.99,s*.43,0,0,Math.PI*2);g.fill();
       g.drawImage(image,u-2.05*s,v-3.45*s,4.1*s,4.1*s);

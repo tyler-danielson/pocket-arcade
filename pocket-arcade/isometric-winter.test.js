@@ -100,6 +100,28 @@ test('build stages consume snow once each, persist indoors and clear with the se
   a.update(false,false);assert.equal(a.snowmen.length,0);
 });
 
+test('all snowman stages stay opaque when either player walks behind them',()=>{
+  const world=new World({systems:[],games:[]});world.area='street';
+  const g={
+    canvas:{clientWidth:800,clientHeight:480},globalAlpha:1,
+    save(){this.saved=this.globalAlpha;},restore(){this.globalAlpha=this.saved;},
+    beginPath(){},ellipse(){},fill(){},drawImage(){this.opacity=this.globalAlpha;}
+  };
+  const tools=create({g,world,project:()=>[0,0],getScale:()=>32,puff(){}});
+  tools.update(true,true);
+  const m={x:0,y:0};tools.snowmen.push(m);
+  for(const p of world.visitors)for(const stage of [1,2,3]){
+    m.stage=stage;
+    Object.assign(p,{x:-.2,y:-.2});
+    const actors=[],images=new Map([['isometric-assets/town/snowman-'+stage+'.webp',{}]]);
+    tools.actors(actors,{tiles:[]},o=>o===m?1:0,images,()=>{});
+    g.opacity=null;
+    actors.find(a=>a.depth===1).draw();
+    assert.equal(g.opacity,1);
+    Object.assign(p,{x:10,y:10});
+  }
+});
+
 test('an incomplete scoop leaves the remaining powder undisturbed',()=>{
   const s=terrain((x,y)=>Math.abs(y)<.14);
   assert.equal(s.pack(0,0,.45),false);
