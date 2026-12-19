@@ -48,7 +48,7 @@ def number(value):
     return round(value, 3)
 
 
-def route_preview(raw):
+def route_preview(raw, *, wander=False):
     """Limit optional drawing data independently of the travel command."""
     def point(pair):
         if not isinstance(pair, list) or len(pair) != 2:
@@ -60,10 +60,17 @@ def route_preview(raw):
             raise ValueError('Invalid route length')
         return [point(p) for p in items]
 
-    if not isinstance(raw, dict) or raw.get('phase') not in ('walk', 'signal', 'wait', 'ride', 'arrive'):
+    if not isinstance(raw, dict) or raw.get('phase') not in ('walk', 'signal', 'wait', 'ride', 'arrive', 'pause'):
         return None
     try:
         route = {'phase': raw['phase'], 'path': line(raw['path'])}
+        if wander:
+            if 'origin' in raw:
+                route['origin'] = point(raw['origin'])
+            if isinstance(raw.get('site'), str) and raw['site'] in LOCATIONS:
+                route['site'] = raw['site']
+            if isinstance(raw.get('via'), str):
+                route['via'] = raw['via'][:48]
         if 'after' in raw:
             route['after'] = line(raw['after'])
         if 'bus' in raw:
@@ -74,6 +81,10 @@ def route_preview(raw):
             route['bus'] = {'from': point(bus['from']), 'to': point(bus['to']), 'progress': progress}
             if 'roads' in bus:
                 route['bus']['roads'] = line(bus['roads'])
+            if wander:
+                for key in ('fromName', 'toName'):
+                    if isinstance(bus.get(key), str):
+                        route['bus'][key] = bus[key][:48]
         return route
     except (KeyError, ValueError, TypeError, OverflowError):
         return None
@@ -351,6 +362,10 @@ class ArcadeView:
                     self.walk = None
             if self.walk and self.walk['status'] in ('pending', 'walking') and 'tour' in state:
                 seconds, state['tour'] = 0, None
+            if state.get('tour'):
+                preview = route_preview(data.get('tourRoute'), wander=True)
+                if preview:
+                    state['tourRoute'] = preview
             self.state, self.updated = state, self.clock()
             order = self.walk if self.walk and self.walk['status'] in ('pending', 'walking') else None
             return {'ok': True, 'tourSeconds': seconds, 'walk': dict(order) if order else None}
@@ -373,6 +388,8 @@ class ArcadeView:
         if state.get('tour') and (not session['tourSeconds'] or state.get('walk') and
                                   state['walk']['status'] in ('pending', 'walking')):
             state['tour'] = None
+        if not state.get('tour'):
+            state.pop('tourRoute', None)
         identity = state.pop('nearby', None)
         game = self.agent.views.games.get(identity) if identity else None
         target = None

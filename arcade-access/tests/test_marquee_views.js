@@ -162,4 +162,22 @@ test('the tour keeps the player in the visible map district and leaves manual br
   follow(null,'cancelled');
   assert.equal(tab.hidden,true);
   assert.equal(nodes.legend.children.length,0);
+
+  const wander=route=>map.update({layout:{town:{locations},floors:[]},area:'street',
+    active:true,walkable:true,player:{x:0,y:1},tour:{location:'fields'},tourRoute:route});
+  wander({...ride,bus:{...bus,fromName:'Pine',toName:'Ballfields'}});
+  assert.equal(tab.hidden,false);
+  assert.equal(nodes['town-title'].textContent,'fields');
+  assert.equal(nodes['town-status'].textContent,'On the bus');
+  assert.equal(nodes['town-about'].textContent,'Wander · Pine → Ballfields');
+  nodes['town-prev'].onclick();
+  wander(ride);
+  assert.notEqual(nodes['town-title'].textContent,'fields');
+  tab.onclick();
+  assert.equal(nodes['town-title'].textContent,'fields');
+  wander({phase:'walk',path:ride.after});
+  assert.equal(nodes.legend.children.length,1);
+  wander(null);
+  assert.equal(tab.hidden,true);
+  assert.equal(nodes.legend.children.length,0);
 });

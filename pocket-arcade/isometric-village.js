@@ -229,9 +229,11 @@
       return list;
     }
     function rideLegs(stop,route,point){
+      let path;
       return [
         {point,shelter:stop.id,to:route.to.id,name:stop.name,title:route.title,pause:3},
-        {point:route.to.landing,arrival:true,name:route.to.name,title:route.title,pause:1.6}
+        {point:route.to.landing,arrival:true,name:route.to.name,title:route.title,pause:1.6,
+          pickup:point,fromName:stop.name,roadPath:()=>path??=shuttlePath(roads,stop,route.to)}
       ];
     }
     // Only offer scheduled routes. The open-ended exploration ride cannot
@@ -244,8 +246,6 @@
         for(const route of routes(stop,back,false)){
           if(!stops.includes(route.to))continue;
           const legs=rideLegs(stop,route,point);
-          let path;
-          legs[1].roadPath=()=>path??=shuttlePath(roads,stop,route.to);
           legs[0].companion={x:stop.x-.55,y:point.y};
           rides.push(legs);
         }

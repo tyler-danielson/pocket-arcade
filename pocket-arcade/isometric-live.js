@@ -43,7 +43,9 @@ window.ArcadeLive={async connect(){
             room:world.inStairHall?world.stairFloor.code+' · '+world.stairFloor.stairHall.name:
               world.houseFloor?place.code+' · '+(room?.name||place.name):
               local?.name||place?.name||(world.themed?deck.code+' · '+(room?.name||deck.name):room?.name||'Concourse'),
-            nearby,walk:walk.request,route:walk.mapRoute?.(chart,getRide?.()),signature,tour:tour.destination});
+            nearby,walk:walk.request,signature,tour:tour.destination,
+            route:tour.active?undefined:walk.mapRoute?.(chart,getRide?.()),
+            tourRoute:tour.active?tour.walk.mapRoute(chart,getRide?.()):undefined});
           lastRooms=chart||rooms;lastPlans=plans;
           if(state.walk||document.hidden||!document.hasFocus())tour.stop();
           else onTour(state.tourSeconds,tourSettings);

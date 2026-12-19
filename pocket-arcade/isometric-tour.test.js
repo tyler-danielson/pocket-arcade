@@ -103,6 +103,53 @@ test('wander the whole town between cabinet visits, using real doors and stairs 
   assert.equal(world.games.filter(g => g.unlocked).length,3);
 });
 
+test('Wander keeps the same road bends through the chart switch and clears the ride on takeover',()=>{
+  const world=arcade(),tour=new CabinetTour(world);
+  world.jumpTo('eastpier');
+  const legs=world.villageTour(world.player,null,1.5,'south').slice(-2);
+  Object.assign(world.player,legs[0].point);world.rejoinPlayer2();
+  const walk=tour.walk;
+  walk.accept({id:'town:fields',location:'fields'},legs);
+  let ride;
+  const board=id=>{
+    ride=new Ride(world.nearbyBus(),world.busRoutes().find(r=>r.to.id===id),false,true);
+    return true;
+  };
+  const report=()=>walk.mapRoute(world.streetChart,ride);
+  function roads(r){
+    const [x,y]=r.origin||[0,0];
+    return r.bus.roads.map(([a,b])=>[Math.round(100*(a+x)),Math.round(100*(b+y))]);
+  }
+  const first=report();
+  assert.ok(first.origin&&first.bus.roads.length>2);
+  assert.equal(first.bus.fromName,world.nearbyBus().name);
+  for(let i=0;i<60&&!ride;i++){
+    walk.step(0,0,.1,board);
+    const r=report();
+    if(!ride)assert.equal(r.phase,'wait');
+  }
+  assert.ok(ride?.wander);
+  let progress=0,mid=false;
+  while(!ride.done){
+    const r=report();
+    assert.equal(r.phase,'ride');
+    assert.equal(!!r.origin,!ride.transferred);
+    assert.deepEqual(roads(r),roads(first));
+    assert.ok(r.after.length>1&&r.bus.progress>=progress);
+    progress=r.bus.progress;
+    if(progress>0&&progress<1)mid=true;
+    ride.advance(.1,id=>world.rideBus(id,{wander:true}));
+  }
+  assert.ok(mid&&ride.transferred);
+  ride=null;
+  assert.equal(report().phase,'arrive');
+  assert.equal(report().bus,undefined);
+  for(let i=0;i<30;i++)walk.step(0,0,.1,board);
+  assert.equal(report().phase,'walk');
+  tour.interrupt(500);
+  assert.equal(report(),undefined);
+});
+
 test('marquee gets the route during a walk and the game only on a completed cabinet stop', async () => {
   const fs=require('node:fs'),vm=require('node:vm');
   const world=arcade(),tour=new CabinetTour(world),walk=new CabinetWalk(world);
@@ -124,10 +171,14 @@ test('marquee gets the route during a walk and the game only on a completed cabi
   assert.equal(world.nearby().id,cabinet.id);
   await send();
   assert.equal(report.tour,cabinet.id);
+  assert.equal(report.tourRoute.phase,'walk');
+  assert.equal(report.route,undefined);
+  assert.equal(report.walk,null);
   assert.equal(report.nearby,null,'proximity alone cannot reveal the artwork');
   tour.walk.step(0,0,.04);
   await send();
   assert.equal(report.nearby,cabinet.id);
+  assert.equal(report.tourRoute,undefined);
   tour.walk.accept({id:'next',game:'g1'});
   await send();
   assert.equal(report.tour,'g1');
@@ -135,10 +186,12 @@ test('marquee gets the route during a walk and the game only on a completed cabi
   tour.walk.accept({id:'place',location:'bridge'});
   await send();
   assert.equal(report.tour.location,'bridge');
+  assert.equal(report.tourRoute.phase,'walk');
   assert.equal(report.nearby,null);
   tour.stop();
   await send();
   assert.equal(report.tour,null);
+  assert.equal(report.tourRoute,undefined);
   assert.equal(report.nearby,cabinet.id,'manual browsing still uses normal proximity');
 });
 

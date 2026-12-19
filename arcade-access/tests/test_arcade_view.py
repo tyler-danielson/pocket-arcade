@@ -214,6 +214,33 @@ class ArcadeViewTests(unittest.TestCase):
         self.agent.lease = self.now
         self.assertEqual(self.view.session()['tourSettings'], {})
 
+    def test_wander_route_is_passive_and_disappears_on_takeover(self):
+        self.agent.desired.update(attract_seconds=120)
+        self.agent.last_input = self.now - 130
+        route = dict(phase='ride', origin=[61.5, 9.5], path=[[6, 10]], after=[[8, 11], [10, 12]],
+                     bus={'from':[6, 10], 'to':[8, 11], 'progress':0.3, 'roads':[[6, 9], [8, 9]],
+                          'fromName':'Pine Terrace', 'toName':'Ballfields'})
+        frame = dict(self.map, area='street', walk=None, tour={'location':'fields'},
+                     tourRoute=route, signature=self.view.session()['signature'])
+        self.assertIsNone(self.view.update(frame)['walk'])
+        state = self.view.companion()
+        self.assertEqual(state['tourRoute'], route)
+        self.assertIsNone(state['walk'])
+        self.assertIsNone(state['target'])
+        for change in [dict(tour=None), dict(signature='old'), dict(tourRoute=None),
+                       dict(tourRoute=dict(route, origin=[0, float('nan')]))]:
+            self.view.update(dict(frame, **change))
+            self.assertNotIn('tourRoute', self.view.companion())
+        self.view.update(frame)
+        self.agent.last_input = self.now
+        self.assertNotIn('tourRoute', self.view.companion())
+        self.agent.last_input -= 130
+        self.view.update(frame)
+        order = self.view.request_walk({'game':'a'})['walk']
+        self.assertNotIn('tourRoute', self.view.companion())
+        self.assertEqual(self.view.update(frame)['walk'], order)
+        self.assertNotIn('tourRoute', self.view.companion())
+
     def test_tour_destinations_are_passive_validated_and_separate_from_manual_trips(self):
         self.agent.desired.update(attract_seconds=120)
         self.agent.last_input = self.now - 130

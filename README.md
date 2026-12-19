@@ -49,6 +49,8 @@ Both visitors walk to the stop, wait together, board one at a time and walk from
 
 The town map opens **Route** once the visitors are outside. Mint dots show the remaining walk, including the stretch after a bus ride. The gold bus route follows the streets between stops. The bus icon moves around each turn and the line fades behind it. You can browse another district and tap **Route** to return. For room trips, the floor map follows the visitors up and down the stairs.
 
+**Wander** shows the same live routes automatically. Watch the visitors pause at a neighborhood stop, ride back into town and walk to the next destination. Indoors, the dots lead through rooms and stair halls. Taking control clears the Wander route.
+
 To try the snow in the browser demo, append `?season=winter&weather=snow` to the page address and head outside. Both players and pedestrians leave footprints. Cars and buses press tracks into the snow, and fresh snow gradually fills them in.
 
 Grab the red shovel just right of the arcade doors with **Select**, **E** or **Enter**. Walk to push a pile, then press **Back** or **B** three times to build a snowman. Player two can use **U** and **O** or the second controller. Watch the orange plows clear the streets and the snow gradually cover them again. See the [winter guide](pocket-arcade/SNOW.md) for details.

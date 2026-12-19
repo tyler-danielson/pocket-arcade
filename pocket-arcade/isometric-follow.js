@@ -190,21 +190,48 @@
     constructor(world,{wander=false}={}){this.world=world;this.wander=wander;this.request=null;}
     get walking(){return this.request?.status==='walking';}
     get waypoint(){return this.waypoints?.[0]||null;}
+    // The tour chooses its destination after it chooses the shelter.
+    // Preview the last sidewalk leg in bounded slices, separately from
+    // the live walk. Disembarking always replans from the real curb.
+    previewArrival(arrival){
+      if(arrival.preview||!this.location||this.world.area!=='street')return;
+      if(!arrival.planner){
+        const door=this.world.routeTo(this.location.area,this.site);
+        const goal=door?doorstep(door):this.location.goal;
+        if(!goal||(!door&&this.location.area!=='street'))return;
+        const nav=new Navigation(this.world,'street',this.streets);
+        const search=nav.begin(arrival.point,goal);
+        if(!search){arrival.preview=[];return;}
+        arrival.planner={nav,search};
+      }
+      const {nav,search}=arrival.planner,result=nav.advance(search);
+      if(result.done){arrival.preview=result.path;delete arrival.planner;}
+    }
     mapRoute(chart,ride){
-      if(!this.walking||this.jump||this.wander||!this.location)return;
+      if(!this.walking||this.jump||(!this.location&&!this.wander))return;
       const coord=v=>Math.max(-99999,Math.min(99999,Math.round(v*100)/100));
       const point=p=>[coord(p.x-(chart?.x||0)),coord(p.y-(chart?.y||0))];
-      const aboard=ride?.order===this.request;
       const via=this.waypoint;
+      const aboard=this.wander?!!(ride?.wander&&via?.arrival):ride?.order===this.request;
       const arrival=via?.shelter?this.waypoints[1]:via?.arrival?via:null;
       const phase=aboard?'ride':via?.arrival?'arrive':via?.shelter&&this.waited?'wait':
-        this.crossing?.waiting?'signal':'walk';
+        this.crossing?.waiting?'signal':this.wander&&via&&this.waited?'pause':'walk';
       const route={phase,path:mapLine(this.world.player,this.path,point,!!this.crossing&&!this.crossing.waiting)};
+      if(this.wander){
+        if(chart?.x||chart?.y)route.origin=[coord(chart.x),coord(chart.y)];
+        if(this.cabinet&&this.site)route.site=this.site;
+        if(via&&!via.shelter&&!via.arrival)route.via=via.name;
+      }
       if(arrival){
+        if(this.wander)this.previewArrival(arrival);
         route.after=mapLine(arrival.point,arrival.preview||[],point);
         if(aboard||via.shelter){
-          const from=aboard?{x:ride.from.x+.45,y:ride.from.landing.y}:via.point;
+          const from=arrival.pickup||(aboard?{x:ride.from.x+.45,y:ride.from.landing.y}:via.point);
           route.bus={from:point(from),to:point(arrival.point),progress:aboard?ride.progress:0};
+          if(this.wander){
+            route.bus.fromName=arrival.fromName;
+            route.bus.toName=arrival.name;
+          }
           const roads=arrival.roadPath?.();
           if(roads?.length)route.bus.roads=mapLine(roads[0],roads.slice(1),point);
         }
