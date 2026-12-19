@@ -39,7 +39,7 @@
       if((i&31)<=1||(i&31)>=30||(j&31)<=1||(j&31)>=30){
         for(const dx of [-2,0,2])for(const dy of [-2,0,2]){
           const n=tile(i+dx,j+dy);
-          if(n)n.dirty=true;
+          if(n)n.dirty=n.changed=true;
         }
       }
     }
@@ -154,6 +154,48 @@
       return moved/R/R;
     }
 
+    // Compact only raised snow under a swept footprint. Ordinary flat snow
+    // keeps its fine print texture and costs no terrain patches. The pressure
+    // packs most of the powder, rolling the loose fraction to either side.
+    function cross(x0,y0,x1,y1,half,vehicle=false){
+      if(!tiles.size)return 0;
+      const u=x1-x0,v=y1-y0,d=hypot(u,v);
+      if(d<.001||d>2.4)return 0;
+      const dx=u/d,dy=v/d,lip=vehicle?.34:.19,r=half+lip;
+      const left=floor((min(x0,x1)-r)*R),right=floor((max(x0,x1)+r)*R);
+      const top=floor((min(y0,y1)-r)*R),bottom=floor((max(y0,y1)+r)*R);
+      let moved=0;
+      shoulders.length=0;
+      for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+        const a=(i+.5)/R-x0,b=(j+.5)/R-y0;
+        const along=a*dx+b*dy;
+        if(along<-.105||along>d+.105)continue;
+        const side=abs(b*dx-a*dy);
+        if(side>r)continue;
+        const h=read(i,j);
+        if(side>half){
+          if(h<bed+.23)shoulders.push(i,j);
+          continue;
+        }
+        if(h<=bed+.008)continue;
+        // Tires dig two deeper ruts. The bumper flattens the ridge between.
+        const tread=vehicle&&abs(side-half*.8)<.146;
+        const height=bed*(vehicle?(tread?.14:.84):.42);
+        const t=max(0,1-(half-side)/.105);
+        const packed=height+(h-height)*t*t;
+        if(h-packed<.005)continue;
+        set(i,j,packed);
+        moved+=h-packed;
+      }
+      if(!moved)return 0;
+      const spill=min(.14,moved*.36/max(2,shoulders.length));
+      if(spill>.006)for(let k=0;k<shoulders.length;k+=2){
+        const i=shoulders[k],j=shoulders[k+1],h=read(i,j);
+        if(h>=bed*.9&&open(i,j))set(i,j,min(bed+.23,h+spill));
+      }
+      return moved/R/R;
+    }
+
     // Gather loose snow around the build spot, favoring raised banks.
     // An incomplete scoop costs nothing.
     function pack(x,y,volume){
@@ -178,32 +220,44 @@
       return true;
     }
 
-    // Cache a short mesh for each touched patch. Raising a ground point in
-    // isometric projection shifts both of its floor coordinates equally.
+    // A unit of height projects straight up by one scale unit. In the
+    // floor canvas that is sqrt(3)/2 along each axis, independent of zoom.
+    const lift=DENSITY*Math.sqrt(3)/2;
     function rebuild(b){
       const px=PIXELS,pad=PADDING,size=px*SIDE;
       if(!b.art){
         const canvas=document.createElement('canvas');
         canvas.width=canvas.height=size+pad+16;
         b.art=canvas.getContext('2d');
+        b.rise=new Float32Array(33*33);
       }
       const c=b.art;c.clearRect(0,0,c.canvas.width,c.canvas.height);
       const ox=b.u*SIDE,oy=b.v*SIDE,holes=new Path2D();
-      const grid=new Float32Array(35*35);
-      for(let j=-1;j<=33;j++)for(let i=-1;i<=33;i++)
-        grid[(j+1)*35+i+1]=read(ox+i,oy+j);
-      const corners=new Float32Array(33*33);
+      // Separable smoothing across the tile border rounds a diagonal cut.
+      // Only raised material contributes, so a bare cell can't pull the
+      // surface below the pavement and produce a jagged, hanging edge.
+      const grid=new Float32Array(36*36),smooth=new Float32Array(36*33);
+      for(let j=0;j<36;j++){
+        for(let i=0;i<36;i++)grid[j*36+i]=read(ox+i-2,oy+j-2);
+        for(let i=0;i<=SIDE;i++){
+          const k=j*36+i;
+          smooth[j*33+i]=(max(0,grid[k]-bed)+5*max(0,grid[k+1]-bed)+
+            5*max(0,grid[k+2]-bed)+max(0,grid[k+3]-bed))/12;
+        }
+      }
+      b.peak=0;
       for(let y=0;y<=SIDE;y++)for(let x=0;x<=SIDE;x++){
-        const k=y*35+x;
-        const h=(grid[k]+grid[k+1]+grid[k+35]+grid[k+36])*.25;
+        const k=y*33+x;
+        const rise=(smooth[k]+5*smooth[k+33]+5*smooth[k+66]+smooth[k+99])/12;
         const ripple=sin((x+ox)*1.1+(y+oy)*.27)+cos((y+oy)*.63-(x+ox)*.35);
-        const rough=min(1,abs(h-bed)*9)*ripple;
-        corners[y*33+x]=min(pad-2,(h-bed)*R*px*.87+rough);
+        const z=rise+min(.012,rise*.17)*ripple;
+        b.rise[k]=z;
+        b.peak=max(b.peak,z);
       }
       for(let y=0;y<SIDE;y++){
         let start=-1;
         for(let x=0;x<=SIDE;x++){
-          const k=(y+1)*35+x+1;
+          const k=(y+2)*36+x+2;
           if(x<SIDE&&grid[k]<bed*.8){if(start<0)start=x;}
           else if(start>=0){
             holes.rect(b.x+start/R,b.y+y/R,(x-start)/R,1/R);
@@ -211,35 +265,114 @@
           }
         }
       }
+      // Shade shared vertices so a long windrow reads as a continuous
+      // curved slope instead of alternating light and dark grid squares.
+      const light=new Float32Array(33*33);
+      for(let j=0;j<=SIDE;j++)for(let i=0;i<=SIDE;i++){
+        const k=j*33+i;
+        const dx=(b.rise[k+(i<SIDE)]-b.rise[k-(i>0)])*R*(i&&i<SIDE?.5:1);
+        const dy=(b.rise[k+33*(j<SIDE)]-b.rise[k-33*(j>0)])*R*(j&&j<SIDE?.5:1);
+        const diffuse=(.76+.58*dx+.22*dy)/Math.sqrt(1+dx*dx+dy*dy);
+        const grain=sin((i+ox)*113.4+(j+oy)*79.1)*.021;
+        light[k]=max(.19,min(1,.42+diffuse*.61+grain));
+      }
       for(let d=0;d<SIDE*2-1;d++)for(let x=max(0,d-SIDE+1);x<=min(d,SIDE-1);x++){
-        const y=d-x,k=(y+1)*35+x+1,n=y*33+x;
-        const h=grid[k],l=corners[n],r=corners[n+1],p=corners[n+33],q=corners[n+34];
-        if(h<bed*.8){
-          if(h>.015){
+        const y=d-x,k=(y+2)*36+x+2,n=y*33+x;
+        const h=grid[k],l=b.rise[n],r=b.rise[n+1],p=b.rise[n+33],q=b.rise[n+34];
+        const X=pad+x*px,Y=pad+y*px;
+        if(max(l,r,p,q)<.001){
+          if(h<bed*.8&&h>.015){
             c.fillStyle='rgba(222,239,251,'+min(.96,h/bed*1.15)+')';
-            c.fillRect(pad+x*px,pad+y*px,px,px);
+            c.fillRect(X,Y,px,px);
           }
           continue;
         }
-        if(max(abs(l),abs(r),abs(p),abs(q))<.05)continue;
-        const X=pad+x*px,Y=pad+y*px;
-        const light=(q-l)*.034+(p-r)*.029;
-        const grain=((x*131+y*79+x*y*11)%31)/530;
-        const color=levels[min(63,max(13,Math.round((.77+light+grain+min(0,l+r+p+q)*.004)*63)))];
-        c.beginPath();c.moveTo(X-l,Y-l);c.lineTo(X+px-r,Y-r);
-        c.lineTo(X+px-q,Y+px-q);c.lineTo(X-p,Y+px-p);c.closePath();
-        c.fillStyle=c.strokeStyle=color;c.lineWidth=1.12;c.fill();c.stroke();
-        if(h>bed+.04&&grain>.015){
-          // Small clumps break the regular cell edges of the bank.
-          const cx=X+px*.5-(l+r+p+q)*.25+2.8*sin(y*5+x*46),cy=Y+px*.5-(l+r+p+q)*.25+3*cos(y*19-x*16);
-          const rad=2.6+grain*65;
-          c.beginPath();c.arc(cx,cy,rad,0,2*Math.PI);
-          c.fillStyle=color;c.fill();
-          c.beginPath();c.arc(cx-1,cy-1,rad*.84,0,2*Math.PI);
-          c.fillStyle='#ffffff1c';c.fill();
+        const L=l*lift,Rt=r*lift,P=p*lift,Q=q*lift;
+        const a=light[n],b1=light[n+1],b2=light[n+33],z=light[n+34];
+        const mid=(a+b1+b2+z)*.25;
+        let color=levels[Math.round(mid*63)];
+        if(abs(a-z)>.07&&abs(px+L-Q)>.5){
+          const ramp=c.createLinearGradient(X-L,Y-L,X+px-Q,Y+px-Q);
+          ramp.addColorStop(0,levels[Math.round(a*63)]);
+          ramp.addColorStop(.5,color);
+          ramp.addColorStop(1,levels[Math.round(z*63)]);
+          color=ramp;
         }
+        c.globalAlpha=min(1,max(l,r,p,q)*15);
+        c.beginPath();c.moveTo(X-L,Y-L);c.lineTo(X+px-Rt,Y-Rt);
+        c.lineTo(X+px-Q,Y+px-Q);c.lineTo(X-P,Y+px-P);c.closePath();
+        c.fillStyle=c.strokeStyle=color;c.lineWidth=1.06;c.fill();c.stroke();c.globalAlpha=1;
       }
       b.holes=holes;b.dirty=false;
+    }
+
+    // The camera looks down rays of constant x-y. For each column across
+    // a sprite, find the highest projected point between it and the camera.
+    // The same vertices drive the lit surface and the visibility boundary.
+    function horizon(q,depth){
+      let top=Infinity;
+      for(const b of visible){
+        if(!b.peak)continue;
+        const col=q-(b.u-b.v)*SIDE;
+        if(abs(col)>SIDE)continue;
+        const start=(b.u+b.v)*SIDE+abs(col),end=start+2*(SIDE-abs(col));
+        if(end<depth||start-depth>R*(b.peak+.25)*Math.sqrt(3))continue;
+        const first=max(0,ceil((depth-start)*.5));
+        let k=max(col,0)+33*max(-col,0)+first*34;
+        for(let d=start+2*first;d<=end;d+=2,k+=34){
+          const offset=(d-depth)/(R*Math.sqrt(3));
+          if(offset-b.peak>=min(top,.25))break;
+          const h=b.rise[k];
+          if(h>.006)top=min(top,offset-h);
+          // Clip the triangle crossing the foot plane instead of snapping
+          // the entire ridge behind the sprite on the next grid step.
+          if(d>start&&d>depth&&d-depth<2){
+            const edge=h+(b.rise[k-34]-h)*(d-depth)*.5;
+            if(edge>.006)top=min(top,-edge);
+          }
+        }
+      }
+      return top;
+    }
+
+    // Front edge of a rotated chassis along the same camera ray. Its nose
+    // can be in front of a drift while the far wheel is still behind it.
+    function bumper(car,q){
+      const {dx,dy}=car.pos,a=dx+dy,b=dx-dy;
+      const length=abs(a)<.0001?Infinity:(2*car.half*Math.sign(a)-q*b)/a;
+      const width=abs(b)<.0001?Infinity:(2*car.width*Math.sign(b)+q*a)/b;
+      return min(length,width);
+    }
+
+    function occlude(g,project,s,actors){
+      if(!visible.some(b=>b.peak>.01))return;
+      for(const actor of actors){
+        const p=actor.item,car=actor.vehicle;
+        if(!p||(!car&&typeof p.moving!=='boolean'))continue;
+        const [u,v]=project(p.x,p.y);
+        const span=car?car.half*abs(p.dx-p.dy)+car.width*abs(p.dx+p.dy):.73;
+        if(u+s*span<0||u-s*span>g.canvas.clientWidth||v+s*(span+1)<0||v-s*(span+3)>g.canvas.clientHeight)continue;
+        const center=(p.x-p.y)*R,depth=(p.x+p.y)*R;
+        const left=floor(center-span*R),right=ceil(center+span*R);
+        const edge=[];
+        let hidden=false;
+        for(let q=left;q<=right;q++){
+          const offset=car?bumper(car,max(-span,min(span,(q-center)/R))):.04;
+          const h=horizon(q,depth+offset*R);
+          if(h<.15)hidden=true;
+          edge.push(offset/Math.sqrt(3)+min(h,.32));
+        }
+        if(!hidden)continue;
+        const clip=new Path2D(),y=v-s*(span+6);
+        clip.moveTo(u-s*(span+2),y);
+        clip.lineTo(u-s*(span+2),v+s*(span+2));
+        for(let q=left;q<=right;q++)clip.lineTo(u+(q-center)*s/R,v+edge[q-left]*s);
+        clip.lineTo(u+s*(span+2),v+s*(span+2));
+        clip.lineTo(u+s*(span+2),y);
+        clip.closePath();
+        const draw=actor.draw;
+        actor.draw=()=>{g.save();g.clip(clip);draw();g.restore();};
+      }
     }
     function draw(g,x,y,r,paint){
       visible=[];
@@ -269,7 +402,7 @@
       }
       return {cleared:cleared/R/R,piled:piled/R/R,peak,patches:tiles.size};
     }
-    return {push,plow,pack,accumulate,draw,banks,stats,get bed(){return bed;},at:(x,y)=>read(floor(x*R),floor(y*R)),clear(){tiles.clear();visible=[];bed=BASE;pending=0;}};
+    return {push,plow,cross,pack,accumulate,draw,banks,occlude,stats,get bed(){return bed;},at:(x,y)=>read(floor(x*R),floor(y*R)),clear(){tiles.clear();visible=[];bed=BASE;pending=0;}};
   }
 
   const sites=[

@@ -18,6 +18,12 @@ Walk into an existing mound to shift it. Try turning across the end of a path to
 
 For the local HTML demo, append `?season=winter&weather=snow` to the page address. In winter, clear skies leave snow on the ground. Rain or a change to a snow-free season clears the tools and snow. The reduced-motion setting keeps shoveling available while suppressing flying powder, falling flakes and decorative tracks.
 
+## Walking and driving through banks
+
+Approach a bank from the far side. Its crest hides the lower part of the character until they step through. Both players and passing pedestrians press a narrow path into raised snow. A car or bus makes a wider opening with deeper grooves under its tires. Loose powder collects at the edges, and falling snow gradually covers the path again.
+
+The camera uses the same mesh heights for lighting and visibility. Along each screen column, it checks the highest point of the snow between the camera and the character. For a turning vehicle the reference point follows the near edge of its body. Walking and driving compact snow only along the path traveled, so standing still or jumping to another location leaves the bank alone.
+
 ## How the snow works
 
 [The blade simulation](isometric-shovel.js) keeps a grid of snow depths in the same world coordinates as the street. The initial bed is 0.32 map units deep. Each step breaks travel into short sweeps, measured by distance. A sweep takes the snow under the blade and distributes that volume into open space ahead. Steep cells then spill some snow into lower neighbors, including the sides. A wall with no room for deposits stops the cut. Piles change the view without blocking exits, navigation or traffic.
@@ -37,4 +43,4 @@ The [Blender model generator](art/build_winter.py) builds three snowman stages a
 
 ## Checks
 
-Run `node --test isometric-winter.test.js isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js` from this directory. The tests cover snow depth, refilling, plow routes, snowman construction, conservation, turning, repeated passes, blocked deposits, placement, pickup, drops, reduced motion and cache limits.
+Run `node --test isometric-depth.test.js isometric-winter.test.js isometric-shovel.test.js isometric-snow.test.js isometric-seasons.test.js` from this directory. The tests cover camera visibility, footpaths, tire ruts, traffic density, refilling, plow routes, snowman construction, shoveling and reduced motion.

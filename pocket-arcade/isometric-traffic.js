@@ -74,8 +74,8 @@
   }
 
   function mainLines(){
-    const local=['shuttle','coupe','taxi','shuttle','pickup','cabrio'];
-    const mixed=['pickup','shuttle','coupe','cabrio','taxi','shuttle','pickup','taxi'];
+    const local=['shuttle','coupe','taxi'];
+    const mixed=['pickup','shuttle','coupe','cabrio','taxi'];
     return [
       line('Maple',rectangle(-5.84,8.60,20.84,27.10),2.6,.75,4.8,local,[[3.38,4.12],[10,24.93]],2),
       line('Old Town',rectangle(-5.85,-87.12,19.95,-44).reverse(),2.05,.62,5.1,mixed,[[0,-56]],8),
@@ -84,7 +84,7 @@
         [-26.25,61.49],[-3.3,66.79],[21.21,71.51],[22.15,70.1],[22.15,69.25],
         [25.06,69.01],[29.65,72.8],[37.97,73.11],
         [46.216,78.862],[25,105.45],[16.61,110.43],[11.47,112.89],[6.51,114.07],[-26.25,114.07]
-      ],2.5,.57,5.2,mixed.concat(['cabrio','shuttle','coupe']),[[-5.25,72]],6)
+      ],2.5,.57,5.2,mixed.concat(['coupe']),[[-5.25,72]],6)
     ].map(route=>signals.bind(route));
   }
 
@@ -98,7 +98,7 @@
       const stop=village.block(a,b).bus;
       if(stop&&stop.x>x+4&&stop.x<next.x-2)stops.push([stop.x,stop.y]);
     }
-    const mix=['shuttle','coupe','taxi','pickup','cabrio','shuttle','taxi','coupe','pickup','shuttle','cabrio','coupe'];
+    const mix=['shuttle','coupe','taxi','pickup','cabrio','shuttle','coupe'];
     const route=line(i+','+j,rectangle(x,y,next.x+2.48,next.y+16.94),2.14,.63,5,mix,stops,
       clock*5+wrap(i*29+j*13,103));
     return signals.outer(route,village,i,j,clock);
@@ -275,7 +275,7 @@
             const span=c.half*Math.abs(dx-dy)+c.width*Math.abs(dx+dy);
             return Math.abs(a-b)<span+.32&&a+b>-.42&&a+b<(c.bus?7.2:4.6)*c.size;
           });
-          actors.push({item:c.pos,draw:()=>draw(c,image,s,u,v,fade)});
+          actors.push({item:c.pos,vehicle:c,draw:()=>draw(c,image,s,u,v,fade)});
         }
       }
       clock+=elapsed;elapsed=0;

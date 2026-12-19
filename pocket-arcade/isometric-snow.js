@@ -149,7 +149,7 @@
 
   function create({g,project,getScale,world={}}){
     const tools=shovelKit.create({g,project,getScale,world,puff});
-    const blades=new WeakMap();
+    let blades=new WeakMap(),paths=new WeakMap(),onSnow=false;
     const map=field(),powder=[];
     let history=new WeakMap(),time=0,active=false,falling=false,pattern,flakes;
     function visible(x,y,pad){
@@ -158,12 +158,15 @@
     }
     function reset(){
       history=new WeakMap();powder.length=0;map.clear();tools.reset();active=false;
+      paths=new WeakMap();blades=new WeakMap();onSnow=falling=false;
     }
     function tick(now,outdoors,covered,snowing,reduced){
       const dt=covered&&snowing&&falling?max(0,now-time):0;
       tools.update(covered,reduced,dt);
       falling=covered&&snowing;
-      if(!covered){if(active||map.size)reset();return;}
+      if(!covered){if(active||map.size||onSnow)reset();return;}
+      if(!outdoors&&onSnow){paths=new WeakMap();blades=new WeakMap();}
+      onSnow=outdoors;
       time=now;
       const moving=outdoors&&!reduced&&getScale()>=14;
       if(!moving&&active){history=new WeakMap();powder.length=0;}
@@ -182,10 +185,30 @@
           vz:1.2+.87*sin(seed*2.45),r:.036+.018*cos(seed)});
       }
     }
+    // Use actual movement, independent of the decorative footprint cadence.
+    // A stopped pedestrian, player warp or new vehicle has no swept path.
+    function contact(id,x,y,half,vehicle=false){
+      const a=paths.get(id);
+      if(a&&time-a.t<.28){
+        const d=Math.hypot(x-a.x,y-a.y);
+        if(d<.075)return;
+        if(d<(vehicle?2.4:1.12)){
+          const moved=tools.snow.cross(a.x,a.y,x,y,half,vehicle);
+          if(active&&moved>.001){
+            const dx=(x-a.x)/d,dy=(y-a.y)/d;
+            for(const side of [-1,1])puff(x-side*dy*half,y+side*dx*half,dx,dy,vehicle?4:3,side);
+          }
+        }
+      }
+      paths.set(id,{x,y,t:time});
+    }
     function step(p){
       if(!visible(p.x,p.y,1))return;
       // Procedural pedestrians are recreated every frame, their route is stable.
       const id=p.trailKey||p;
+      if(p.moving)contact(id,p.x,p.y,.295);
+      else paths.set(id,{x:p.x,y:p.y,t:time});
+      if(!active)return;
       let a=history.get(id);
       if(!a||time-a.t>.28||!p.moving){
         if(!a)a={side:1};
@@ -232,6 +255,7 @@
     function wheels(car){
       const {x,y,dx,dy}=car.pos;
       if(!visible(x,y,car.half+car.width+1))return;
+      if(!car.plow)contact(car,x+car.half*.91*dx,y+car.half*.91*dy,car.width,true);
       // Twin contact paths at the rear axle. Interpolate by distance, including
       // bends and slow starts, so low frame rates cannot leave dotted ruts.
       const offset=car.half*.59,ax=x-dx*offset,ay=y-dy*offset;
@@ -254,8 +278,9 @@
       a.x=ax;a.y=ay;a.dx=dx;a.dy=dy;a.phase+=d;
     }
     function follow(actors,lines){
-      if(!active)return;
+      if(!onSnow)return;
       for(const {item} of actors)if(item&&typeof item.moving==='boolean')step(item);
+      if(!active)return;
       for(const route of lines)for(const car of route.vehicles){
         if(car.plow)plow(car);
         wheels(car);

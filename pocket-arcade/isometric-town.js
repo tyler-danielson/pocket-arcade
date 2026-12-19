@@ -66,10 +66,10 @@
   ])furnish(key,x,y);
   // Leave the crossings and the middle of each road unoccupied.
   const parking=[
-    ['wagon',-25.42,5.97],['taxi',-15.68,5.97],['coupe',1.39,5.97],['van',11.6,5.97],
+    ['wagon',-25.42,5.97],['taxi',-15.68,5.97],
     ['pickup',30.29,5.97],['cabrio',40.72,8.73],['sedan',-8.38,16.75],['surfwagon',23.38,17.06],
-    ['van',-25.62,24.97],['coupe',-14.44,24.97],['cabrio',1.7,24.97],
-    ['taxi',14.65,24.97],['wagon',28.83,24.97],['pickup',40.55,27.73]
+    ['van',-25.62,24.97],['cabrio',1.7,24.97],
+    ['taxi',14.65,24.97],['pickup',40.55,27.73]
   ];
   for(const [key,x,y] of parking){
     if(key==='van')add(key,x,y,4.4,2.1,2.5);
@@ -691,6 +691,7 @@
       });
       seasons.precipitation();
       if(lines){
+        if(seasons.covered&&getScale()>=8)seasons.tools.snow.occlude(g,project,getScale(),actors);
         seasons.tools.actors(actors,scene,streetDepth,images,request);
         traffic.signs(actors,lines);
       }
