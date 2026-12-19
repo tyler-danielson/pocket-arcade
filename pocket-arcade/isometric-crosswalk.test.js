@@ -77,6 +77,13 @@ for(const kiosk of [false,true])test((kiosk?'Map Walk To':'Wander')+' waits thro
     for(const p of world.visitors)assert.ok(town.sidewalk(p.x,p.y));
   }
   assert.equal(walk.path[0].signal(),light);
+  const preview=walk.mapRoute(world.streetChart);
+  if(kiosk){
+    assert.equal(preview.phase,'signal');
+    assert.equal(preview.bus,undefined);
+    assert.ok(preview.path.some(([x,y])=>x===18.71&&y===10.33));
+    assert.deepEqual(JSON.parse(JSON.stringify(preview)),preview);
+  }else assert.equal(preview,undefined);
   const hold=world.visitors.map(({x,y})=>[x,y]);
   assert.ok(hold.every(([x,y])=>Math.abs(x-18.71)<.4&&Math.abs(y-4.37)<.04));
   Object.assign(light,{walk:true,remaining:.7});
@@ -87,6 +94,12 @@ for(const kiosk of [false,true])test((kiosk?'Map Walk To':'Wander')+' waits thro
     for(const route of roads)advance(route,.05,world.visitors);
     step();
     if(walk.crossing&&!walk.crossing.waiting){
+      if(kiosk){
+        const route=walk.mapRoute(world.streetChart);
+        assert.equal(route.phase,'walk');
+        assert.equal(route.path[0][1],Math.round(world.player.y*100)/100);
+        assert.ok(route.path.slice(1).every(([,y])=>y>=10.3));
+      }
       assert.ok(light.walk&&light.aspect==='red');
       frames++;
       for(const p of world.visitors)assert.ok(Math.abs(p.x-18.71)<.4);
@@ -103,6 +116,7 @@ test('stopping a kiosk trip releases both visitors and Jump To stays immediate',
   walk.step(0,1,.05);
   assert.equal(walk.request.status,'cancelled');
   assert.equal(walk.crossing,null);
+  assert.equal(walk.mapRoute(),undefined);
   assert.ok(world.player.y>before);
   assert.ok(walk.accept({id:'jump',location:'clock',mode:'jump'}));
   step();

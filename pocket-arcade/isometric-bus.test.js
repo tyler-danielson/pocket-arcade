@@ -154,6 +154,7 @@ test('Walk To leaves the arcade, meets at the shelter, rides once and finishes o
   assert.ok(walk.accept(order));
   const request=walk.request,dt=.05;
   let ride=null,wait=0,rides=0,transfers=0,lastWalk=0;
+  let stops,progress=0,inTransit=false;
   function board(id){
     assert.equal(w.nearbyBus().id,'center');
     assert.equal(w.nearbyBus(w.player2).id,'center');
@@ -168,6 +169,12 @@ test('Walk To leaves the arcade, meets at the shelter, rides once and finishes o
     assert.equal(walk.request,request);
     assert.equal(walk.accept(order),false);
     if(ride){
+      const route=walk.mapRoute(w.streetChart,ride);
+      assert.equal(route.phase,'ride');
+      assert.deepEqual(route.bus,{...stops,progress:route.bus.progress});
+      assert.ok(route.bus.progress>=progress&&route.bus.progress<=1);
+      progress=route.bus.progress;
+      if(progress>0&&progress<1)inTransit=true;
       ride.advance(dt,id=>{
         assert.ok(ride.scene.riders.every(p=>!p.visible));
         transfers++;
@@ -185,6 +192,13 @@ test('Walk To leaves the arcade, meets at the shelter, rides once and finishes o
     if(ride)continue;
     follower.step(0,0,dt,{route:walk});
     if(walk.waypoint?.shelter&&walk.waited>0){
+      const route=walk.mapRoute(w.streetChart);
+      const goal=w.destination('fields').goal;
+      assert.equal(route.phase,'wait');
+      assert.equal(route.bus.progress,0);
+      assert.deepEqual(route.after[0],route.bus.to);
+      assert.deepEqual(route.after.at(-1),[goal.x,goal.y]);
+      stops=route.bus;
       assert.ok(w.together&&w.visitors.every(p=>!p.moving&&w.nearbyBus(p)?.id==='center'));
       wait+=dt;
     }
@@ -193,6 +207,8 @@ test('Walk To leaves the arcade, meets at the shelter, rides once and finishes o
   }
   assert.equal(rides,1);assert.equal(transfers,1);
   assert.ok(lastWalk>5);
+  assert.ok(inTransit);assert.equal(progress,1);
+  assert.equal(walk.mapRoute(w.streetChart),undefined);
   assert.equal(request.status,'arrived');
   assert.equal(w.townLocation,'fields');
 });

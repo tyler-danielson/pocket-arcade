@@ -94,7 +94,8 @@ test('the tour keeps the player in the visible map district and leaves manual br
     .replaceAll('export function ', 'function ');
   const nodes = {};
   const element = () => ({
-    style:{setProperty(){}}, dataset:{}, children:[], setAttribute(){}, before(){}, getContext(){},
+    style:{setProperty(){}}, dataset:{}, children:[], setAttribute(){}, getContext(){},
+    before(wrap){nodes.tabs=wrap.children;},after(legend){nodes.legend=legend;},
     querySelector:element, append(...items){this.children.push(...items);}, replaceChildren(){this.children=[];}
   });
   const map = vm.runInNewContext(script+'\ncreateTownMap()', {
@@ -126,4 +127,26 @@ test('the tour keeps the player in the visible map district and leaves manual br
   visit([{id:'bus',x:0,y:60,w:3,h:1}],2,61);
   assert.equal(nodes['town-title'].textContent,'fields');
   assert.ok(nodes['town-pins'].children.some(pin=>!pin.hidden));
+
+  const follow=(route,status='walking')=>map.update({layout:{town:{locations},floors:[]},
+    area:'street',active:true,walkable:true,player:{x:0,y:1},
+    walk:{id:'trip',location:'fields',mode:'walk',status,route}});
+  const bus={from:[0,3],to:[0,61],progress:.5};
+  const ride={phase:'ride',path:[[0,3]],bus,after:[[0,61],[0,65]]};
+  follow(ride);
+  const tab=nodes.tabs[0].children.find(n=>n.dataset.region==='trip');
+  assert.equal(tab.hidden,false);
+  assert.equal(nodes.legend.children.map(el=>el.textContent).join(','),'Walk,Bus');
+  assert.equal(nodes['town-status'].textContent,'On the bus');
+  nodes['town-prev'].onclick();
+  follow(ride);
+  assert.notEqual(nodes['town-title'].textContent,'fields');
+  tab.onclick();
+  assert.equal(nodes['town-title'].textContent,'fields');
+  follow({phase:'signal',path:ride.after});
+  assert.equal(nodes.legend.children.length,1);
+  assert.equal(nodes['town-status'].textContent,'Waiting for the walk signal');
+  follow(null,'cancelled');
+  assert.equal(tab.hidden,true);
+  assert.equal(nodes.legend.children.length,0);
 });

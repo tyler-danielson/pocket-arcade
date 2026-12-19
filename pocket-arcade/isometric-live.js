@@ -15,7 +15,7 @@ window.ArcadeLive={async connect(){
     get permissionsCurrent(){return permissionsCurrent;},
     save(settings){clearTimeout(saveTimer);saveTimer=setTimeout(()=>request('settings',settings).then(result=>{settingsKey=JSON.stringify(result.settings);}).catch(()=>{}),150);},
     launch(game){return request('launch',{game:game.id});},
-    start({world,near,walk,tour,onTour,onWalk,onSettings,onAccess,onUnavailable,onDownload}){
+    start({world,near,walk,tour,getRide,onTour,onWalk,onSettings,onAccess,onUnavailable,onDownload}){
       setInterval(async()=>{
         if(stateBusy||document.hidden||!document.hasFocus())return;
         stateBusy=true;
@@ -43,7 +43,7 @@ window.ArcadeLive={async connect(){
             room:world.inStairHall?world.stairFloor.code+' · '+world.stairFloor.stairHall.name:
               world.houseFloor?place.code+' · '+(room?.name||place.name):
               local?.name||place?.name||(world.themed?deck.code+' · '+(room?.name||deck.name):room?.name||'Concourse'),
-            nearby,walk:walk.request,signature,tour:tour.destination});
+            nearby,walk:walk.request,route:walk.mapRoute?.(chart,getRide?.()),signature,tour:tour.destination});
           lastRooms=chart||rooms;lastPlans=plans;
           if(state.walk||document.hidden||!document.hasFocus())tour.stop();
           else onTour(state.tourSeconds,tourSettings);

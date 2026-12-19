@@ -129,7 +129,11 @@
             if(p.trip){
               // Walk only to the pickup. The animated ride owns the transfer,
               // and the last walk is planned from the actual landing.
-              itinerary=p.trip;path.length=0;path.push(itinerary[0].point);
+              itinerary=p.trip;
+              // Retain the planned last walk for the map until we replan
+              // at the actual arrival curb. Never execute this preview.
+              itinerary[1].preview=[{x:p.x*CELL,y:p.y*CELL},...path.reverse()];
+              path.length=0;path.push(itinerary[0].point);
               continue;
             }
             path.push({x:p.x*CELL,y:p.y*CELL});
@@ -159,11 +163,52 @@
       return{done:false};
     }
   }
+  // Send bends and the exact curbs, not hundreds of half-tile grid points
+  // or navigation objects with live signal callbacks.
+  function mapLine(start,path,point,crossing=false){
+    const line=[];
+    function add(p){
+      const c=point(p),b=line.at(-1),a=line.at(-2);
+      if(b&&c[0]===b[0]&&c[1]===b[1])return;
+      if(a){
+        const x=b[0]-a[0],y=b[1]-a[1],u=c[0]-b[0],v=c[1]-b[1];
+        if(Math.abs(x*v-y*u)<.0001&&x*u+y*v>0)line.pop();
+      }
+      line.push(c);
+    }
+    add(start);
+    for(const p of path){
+      if(!crossing)add(p);
+      if(p.exit)add(p.exit);
+      crossing=false;
+    }
+    if(line.length<=384)return line;
+    return Array.from({length:384},(_,i)=>line[Math.round(i*(line.length-1)/383)]);
+  }
   // The kiosk selects an ID. The world owns all coordinates and doors.
   class CabinetWalk{
     constructor(world,{wander=false}={}){this.world=world;this.wander=wander;this.request=null;}
     get walking(){return this.request?.status==='walking';}
     get waypoint(){return this.waypoints?.[0]||null;}
+    mapRoute(chart,ride){
+      if(!this.walking||this.jump||this.wander||!this.location)return;
+      const coord=v=>Math.max(-99999,Math.min(99999,Math.round(v*100)/100));
+      const point=p=>[coord(p.x-(chart?.x||0)),coord(p.y-(chart?.y||0))];
+      const aboard=ride?.order===this.request;
+      const via=this.waypoint;
+      const arrival=via?.shelter?this.waypoints[1]:via?.arrival?via:null;
+      const phase=aboard?'ride':via?.arrival?'arrive':via?.shelter&&this.waited?'wait':
+        this.crossing?.waiting?'signal':'walk';
+      const route={phase,path:mapLine(this.world.player,this.path,point,!!this.crossing&&!this.crossing.waiting)};
+      if(arrival){
+        route.after=mapLine(arrival.point,arrival.preview||[],point);
+        if(aboard||via.shelter){
+          const from=aboard?{x:ride.from.x+.45,y:ride.from.landing.y}:via.point;
+          route.bus={from:point(from),to:point(arrival.point),progress:aboard?ride.progress:0};
+        }
+      }
+      return route;
+    }
     accept(order,itinerary=null){
       if(!order||this.request?.id!==order.id)this.crossing=null;
       if(!order){this.request=null;this.waypoints=[];this.waited=0;return false;}

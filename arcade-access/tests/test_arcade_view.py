@@ -63,6 +63,34 @@ class ArcadeViewTests(unittest.TestCase):
             self.assertIsNone(self.view.companion()['walk'])
         self.assertFalse(self.view.allowed('a'))
 
+    def test_live_route_is_only_drawn_for_the_matching_walk(self):
+        home = dict(id='home', name='Home', x=12, y=-4, w=6, h=4, entry=dict(x=15, y=0),
+                    description='Consoles', district='Maple Street')
+        self.map['layout']['town'] = dict(locations=[home], blocks=[])
+        frame = dict(self.map, walk=None, area='street')
+        self.view.update(frame)
+        order = dict(location='home', mode='walk')
+        first = self.view.request_walk(order)['walk']
+        route = {'phase':'ride', 'path':[[0, 0]], 'after':[[12, 0], [15, 0]],
+                 'bus':{'from':[0, 0], 'to':[12, 0], 'progress':0.5}}
+        frame.update(walk=dict(first, status='walking'), route=dict(route, ignored=True))
+        self.assertNotIn('route', self.view.update(frame)['walk'])
+        self.assertEqual(self.view.companion()['walk']['route'], route)
+        for bad in [dict(route, path=[[0, 0]]*385), dict(route, after=[[float('nan'), 2]]),
+                    dict(route, bus=dict(route['bus'], progress=1.2)), dict(route, phase='invalid')]:
+            self.view.update(dict(frame, route=bad))
+            state = self.view.companion()['walk']
+            self.assertNotIn('route', state)
+            self.assertEqual(state['status'], 'walking')
+        self.view.update(frame)
+        second = self.view.request_walk(order)['walk']
+        self.assertNotIn('route', self.view.companion()['walk'])
+        self.view.update(frame)
+        self.assertEqual(self.view.companion()['walk'], second)
+        self.view.update(dict(frame, walk=dict(second, status='walking')))
+        self.view.request_walk({'cancel': second['id']})
+        self.assertIsNone(self.view.companion()['walk'])
+
     def test_room_travel_is_bound_to_the_current_floor_plans(self):
         room = dict(x=-16, y=-10, w=12, h=10, id='upper:loft-0', count=3, detail='GBA')
         stair = dict(x=0, y=-4, w=2.56, h=2.88, up=False, code='1F', steps=6)

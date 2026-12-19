@@ -48,6 +48,35 @@ def number(value):
     return round(value, 3)
 
 
+def route_preview(raw):
+    """Limit optional drawing data independently of the travel command."""
+    def point(pair):
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError('Invalid route point')
+        return [number(n) for n in pair]
+
+    def line(items):
+        if not isinstance(items, list) or not 1 <= len(items) <= 384:
+            raise ValueError('Invalid route length')
+        return [point(p) for p in items]
+
+    if not isinstance(raw, dict) or raw.get('phase') not in ('walk', 'signal', 'wait', 'ride', 'arrive'):
+        return None
+    try:
+        route = {'phase': raw['phase'], 'path': line(raw['path'])}
+        if 'after' in raw:
+            route['after'] = line(raw['after'])
+        if 'bus' in raw:
+            bus = raw['bus']
+            progress = number(bus['progress'])
+            if not 0 <= progress <= 1:
+                return None
+            route['bus'] = {'from': point(bus['from']), 'to': point(bus['to']), 'progress': progress}
+        return route
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return None
+
+
 def dimensions(item):
     result = {key: number(item[key]) for key in ('x', 'y', 'w', 'h')}
     if result['w'] <= 0 or result['h'] <= 0:
@@ -310,6 +339,10 @@ class ArcadeView:
                         if status == 'arrived' and not at_destination(self.walk, state):
                             status = 'cancelled'
                         self.walk['status'] = status
+                        if status == 'walking' and self.walk.get('mode') == 'walk':
+                            preview = route_preview(data.get('route'))
+                            if preview:
+                                state['route'] = (self.walk['id'], preview)
                 elif self.walk['status'] == 'walking' and report is None:
                     self.walk = None  # Browser reloaded. Do not replay old movement.
                 if self.walk and self.walk['status'] == 'arrived' and not at_destination(self.walk, state):
@@ -331,6 +364,10 @@ class ArcadeView:
                 return {'ok': True, 'active': False}
             state = dict(self.state)
             state['walk'] = dict(self.walk) if self.walk else None
+            # A replacement or cancellation may precede the next game frame.
+            route = state.pop('route', None)
+            if route and self.walk and self.walk['id'] == route[0] and self.walk['status'] == 'walking':
+                state['walk']['route'] = route[1]
         if state.get('tour') and (not session['tourSeconds'] or state.get('walk') and
                                   state['walk']['status'] in ('pending', 'walking')):
             state['tour'] = None

@@ -137,22 +137,158 @@ function districtTabs(chart,choose){
   bar.style.cssText='display:flex;gap:5px';
   chart.before(wrap);wrap.append(bar,chart);chart.style.flex='1';
   bar.role='group';bar.ariaLabel='Harbor districts';
-  const tabs=[...regions,{id:'nearby',label:'Near me',first:'nearby'}].map(region=>{
+  const tabs=[...regions,{id:'nearby',label:'Near me',first:'nearby'},{id:'trip',label:'Route',first:'trip'}].map(region=>{
     const el=document.createElement('button');
     el.type='button';el.textContent=region.label;el.dataset.region=region.id;
     el.style.cssText='flex:1;min-width:0;min-height:36px;padding:5px 1px;font-size:clamp(11px,1.69vw,18px);border-radius:9px';
     el.onclick=()=>choose(region.first);bar.append(el);return el;
   });
-  return (region,expanded,away,local)=>{
+  return (region,expanded,away,local,available,tracking)=>{
     bar.hidden=!expanded;bar.style.display=expanded?'flex':'none';
     tabs.forEach((tab,i)=>{
-      tab.hidden=i===3&&!away;
-      const selected=local?i===3:region===regions[i];
+      tab.hidden=(i===3&&!away)||(i===4&&!available);
+      const selected=tracking?i===4:local?i===3:region===regions[i];
       tab.setAttribute('aria-pressed',String(selected));
       tab.style.background=selected?'#ffe397':'#173549';
       tab.style.color=selected?'#101b25':'#e1fbff';
     });
   };
+}
+
+// The cabinet sends only the remaining walk, using the current map's
+// coordinates. A bus ride is a stop-to-stop connection, not a GPS trace.
+const footColor='#62ffdc',busColor='#ffb347',ink='#0a1927';
+function activeRoute(state){
+  const w=state?.walk;
+  return state?.active&&w?.status==='walking'&&w.mode==='walk'?w.route:null;
+}
+function routeLine(g,points,x,y,walking=true){
+  if(!points||points.length<2)return;
+  g.save();g.lineJoin='round';g.lineCap='round';g.beginPath();
+  points.forEach(([a,b],i)=>i?g.lineTo(x(a),y(b)):g.moveTo(x(a),y(b)));
+  g.strokeStyle=ink;g.lineWidth=walking?8:9;g.stroke();
+  if(walking)g.setLineDash([.1,9]);
+  g.strokeStyle=walking?footColor:busColor;g.lineWidth=5;g.stroke();g.restore();
+}
+function routeDot(g,x,y,c,r){
+  g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fillStyle=c;g.fill();
+  g.strokeStyle=ink;g.lineWidth=2.5;g.stroke();
+}
+function routeOverlay(g,route,x,y,overview=false){
+  if(!route)return;
+  const {path,bus,after,phase}=route;
+  g.save();
+  routeLine(g,path,x,y);
+  routeLine(g,after,x,y);
+  if(bus){
+    const {from,to,progress:t}=bus;
+    const a=x(from[0]),b=y(from[1]),u=x(to[0]),v=y(to[1]);
+    const px=a+(u-a)*t,py=b+(v-b)*t;
+    if(t>0){
+      g.strokeStyle='#0e2339a6';g.lineWidth=4;
+      g.beginPath();g.moveTo(a,b);g.lineTo(px,py);g.stroke();
+    }
+    routeLine(g,[[px,py],[u,v]],z=>z,z=>z,false);
+    for(const [cx,cy] of [[a,b],[u,v]])routeDot(g,cx,cy,busColor,6);
+    if(phase==='ride'){
+      routeDot(g,px,py,busColor,14);
+      g.fillStyle=ink;g.beginPath();g.roundRect(px-7,py-8,14,15,3);g.fill();
+      g.fillStyle=busColor;g.fillRect(px-5,py-5,10,6);
+      for(const dx of [-5,3])g.fillRect(px+dx,py+3,2,2);
+    }
+  }
+  const end=routeEnd(route);
+  if(end){
+    const a=x(end[0]),b=y(end[1]);
+    routeDot(g,a,b,'#fff5d8',overview?8:5);
+    if(overview)routeDot(g,a,b,ink,3);
+  }
+  g.restore();
+}
+function routeEnd({bus,after,path}){
+  const leg=after||(!bus&&path);
+  return leg?.length>1?leg.at(-1):null;
+}
+function routeStatus(route){
+  if(!route)return '';
+  if(route.phase==='signal')return 'Waiting for the walk signal';
+  if(route.phase==='wait')return 'Waiting at the bus stop';
+  if(route.phase==='ride')return route.bus?.progress===1?'Getting off the bus':route.bus?.progress?'On the bus':'Boarding the bus';
+  if(route.phase==='arrive')return 'Leaving the bus stop';
+  return route.bus?'Walking to the bus stop':'Walking to your destination';
+}
+function routeKey(node,route){
+  const key=route?(route.bus?'bus':'walk'):'';
+  if(node.dataset.route===key)return;
+  node.dataset.route=key;
+  node.replaceChildren();
+  if(!route)return;
+  for(const name of (route.bus?['Walk','Bus']:['Walk'])){
+    const part=document.createElement('span');
+    part.textContent=name;node.append(part);
+  }
+}
+
+function tripView(route,canvas){
+  const points=[...route.path,...(route.after||[])];
+  if(route.bus)points.push(route.bus.from,route.bus.to);
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+  const ratio=canvas.clientWidth/Math.max(1,canvas.clientHeight);
+  const height=Math.min(220,Math.max(28,bottom-top+16,(right-left+19)/Math.max(.8,ratio)));
+  const width=Math.min(122,Math.max(40,right-left+19,height*ratio));
+  return {all:true,width,height,left:Math.max(-60.5,Math.min(61.5-width,(left+right-width)/2)),
+    top:Math.max(-101,Math.min(119-height,(top+bottom-height)/2))};
+}
+function stopName(state,[x,y]){
+  return state.layout.floors?.find(f=>f.id==='bus'&&Math.hypot(x-f.x-f.w/2,y-f.y-f.h/2)<2.5)?.name;
+}
+function tripScene(canvas,state,site,view){
+  const g=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  const dpr=Math.min(2,devicePixelRatio||1),route=activeRoute(state);
+  const x=a=>xOf(a,view)*w,y=b=>yOf(b,view)*h;
+  for(const zone of regions){
+    if(zone.top+zone.height<view.top||zone.top>view.top+view.height)continue;
+    townScene(canvas,state,site.id,zone,view);
+  }
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.fillStyle='#06142642';g.fillRect(0,0,w,h);
+  routeOverlay(g,route,x,y,true);
+  // Give the destination first choice of space, then fit stop names
+  // beside their markers without covering the last walk or each other.
+  const labels=[],end=routeEnd(route);
+  function label(text,at,away,stop=false){
+    if(!text)return;
+    const a=x(at[0]),b=y(at[1]),cy=Math.max(18,Math.min(h-18,b));
+    g.font=stop?'bold 12px system-ui':'bold 14px system-ui';
+    g.textAlign='center';g.textBaseline='middle';
+    const span=Math.min(w*.45,g.measureText(text).width+18);
+    for(const side of (away&&away[0]>at[0]?[-1,1]:[1,-1])){
+      const cx=a+side*(span/2+(stop?24:16));
+      if(cx-span/2<6||cx+span/2>w-6)continue;
+      if(labels.some(p=>Math.abs(p.x-cx)<(p.span+span)/2+5&&Math.abs(p.y-cy)<28))continue;
+      labels.push({x:cx,y:cy,span});
+      g.fillStyle=ink;g.beginPath();g.roundRect(cx-span/2,cy-12,span,24,7);g.fill();
+      g.fillStyle=stop?busColor:'#fff4d5';g.fillText(text,cx,cy,span-12);
+      break;
+    }
+  }
+  if(end)label(site.name,end,(route.after||route.path)[0]);
+  if(route.bus){
+    const {from,to}=route.bus;
+    label(stopName(state,to),to,end,true);
+    label(stopName(state,from),from,route.path.length>1?route.path[0]:to,true);
+  }
+  for(const [id,p,color] of [['1',state.player,'#fff1ac'],['2',state.player2,'#d8bbff']]){
+    const el=document.getElementById('town-p'+id);
+    el.hidden=!p||route.phase==='ride';
+    if(el.hidden)continue;
+    let a=x(p.x),b=y(p.y);
+    if(id==='2'&&Math.hypot(a-x(state.player.x),b-y(state.player.y))<20)a=x(state.player.x)+(a<x(state.player.x)?-20:20);
+    el.style.background=color;el.style.left=Math.max(11,Math.min(w-11,a))+'px';
+    el.style.top=Math.max(11,Math.min(h-11,b))+'px';
+  }
 }
 
 function busMarker(g,x,y,r=11){
@@ -208,9 +344,10 @@ function villageScene(canvas,state){
     g.fillStyle='#142536';g.fillRect(cx-span/2-6,cy-10,span+12,20);
     g.fillStyle='#ffeab6';g.fillText(t.name,cx,cy,span);
   }
+  routeOverlay(g,activeRoute(state),x,y);
   for(const [id,p,color] of [['2',state.player2,'#d8bbff'],['1',state.player,'#fff1ac']]){
     const el=document.getElementById('town-p'+id);
-    el.hidden=!p||x(p.x)<0||y(p.y)<0||x(p.x)>w||y(p.y)>h;
+    el.hidden=!p||activeRoute(state)?.phase==='ride'||x(p.x)<0||y(p.y)<0||x(p.x)>w||y(p.y)>h;
     if(el.hidden)continue;
     el.style.background=color;el.style.left=x(p.x)+'px';el.style.top=y(p.y)+'px';
   }
@@ -224,8 +361,14 @@ function townScene(canvas, state, selected, region, view=region) {
   if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
   }
-  const ux=w/view.width,uy=h/region.height;
-  g.setTransform(dpr*ux,0,0,dpr*uy,-dpr*ux*view.left,-dpr*uy*region.top);
+  const ux=w/view.width,uy=h/view.height;
+  g.setTransform(dpr*ux,0,0,dpr*uy,-dpr*ux*view.left,-dpr*uy*view.top);
+  if(view.all){
+    g.save();g.beginPath();
+    // Clip each district to its own rows on the continuous trip map.
+    const top=region===regions[1]?-5:region.top;
+    g.rect(view.left,top,view.width,region.top+region.height-top);g.clip();
+  }
   const rect=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(x,y,a,b);};
   const dot=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();};
   const stroke=(x,y,u,v,c,t)=>{g.strokeStyle=c;g.lineWidth=t;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke();};
@@ -352,6 +495,7 @@ function townScene(canvas, state, selected, region, view=region) {
       g.strokeRect(x-.24,y-.39,wide+.48,tall+.94);
     }
   }
+  if(view.all){g.restore();return;}
   function marker(x,y,c,label){
     if(regionOf(y)!==region)return;
     const el=document.getElementById('town-p'+label);
@@ -370,11 +514,13 @@ function townScene(canvas, state, selected, region, view=region) {
   if(state.area==='street'&&state.layout.floors?.[0]?.id==='village')return;
   if(state.area==='street'){
     g.setTransform(dpr,0,0,dpr,0,0);
+    routeOverlay(g,activeRoute(state),a=>xOf(a,view)*w,b=>yOf(b,region)*h);
     for(const stop of state.layout.floors||[]){
       if(stop.id!=='bus'||regionOf(stop.y+stop.h/2)!==region)continue;
       busMarker(g,xOf(stop.x+stop.w/2,view)*w,yOf(stop.y+stop.h/2,region)*h,10);
     }
     g.setTransform(dpr*ux,0,0,dpr*uy,-dpr*ux*view.left,-dpr*uy*region.top);
+    if(activeRoute(state)?.phase==='ride')return;
     if(state.player2)marker(state.player2.x,state.player2.y,'#d8bbff','2');
     marker(state.player.x,state.player.y,'#fff1ac','1');
   }else{
@@ -397,47 +543,74 @@ export function createTownMap(){
   let selected=null,sites=[],state=null,notice='',busy=false,signature='',painted='';
   const setTabs=districtTabs($('town-chart'),choose);
   let region=regions[1],view=region,manual=false,lastZone='',showLocal=false;
+  let following=false,lastTrip=null,frame=null;
+  const legend=document.createElement('div');
+  legend.className='route-key';$('town-about').after(legend);
   const neighborhood=()=>state?.area==='street'&&state.layout?.floors?.[0]?.id==='village'?state.layout.floors[0]:null;
   function choose(id){
-    manual=id!=='nearby';selected=manual?id:'arcade';notice='';draw();
+    following=id==='trip';
+    manual=!following&&id!=='nearby';
+    selected=following?state.walk.location:manual?id:'arcade';notice='';draw();
   }
   function draw(){
     if(!sites.length)return;
     const nearby=neighborhood();
-    showLocal=!!nearby&&!manual;
-    if(showLocal)selected='arcade';
+    const route=activeRoute(state),order=state?.walk;
+    const available=!!(route&&order.location&&state.area==='street');
+    const tracking=following&&available;
+    showLocal=!!nearby&&(!manual||tracking);
+    if(tracking)selected=order.location;
+    else if(showLocal)selected='arcade';
     const site=sites.find(o=>o.id===selected)||sites[0];selected=site.id;
     region=regionOf(site.entry.y);
-    setTabs(region,sites.some(o=>o.id==='orchard'),!!nearby,showLocal);
+    setTabs(region,sites.some(o=>o.id==='orchard'),!!nearby,showLocal,available,tracking);
     const edge=!nearby&&state?.area==='street'&&region===regionOf(state.player.y)&&
       (state.player.x<region.left||state.player.x>region.left+region.width);
     view=edge?{...region,left:-60.5,width:122}:region;
-    const order=state?.walk,active=state?.active&&state.walkable&&state.layout?.town;
+    const active=state?.active&&state.walkable&&state.layout?.town;
+    if(tracking&&!showLocal){
+      const key=[order.id,!!route.bus,canvas.clientWidth,canvas.clientHeight].join('/');
+      // Keep the camera steady while the remaining walk gets shorter.
+      if(frame?.key!==key&&(route.path.length>1||route.bus||route.after?.length>1)){
+        frame={key,view:tripView(route,canvas)};
+      }
+      if(frame?.key===key)view=frame.view;
+    }
     const traveling=order?.location===site.id&&['pending','walking'].includes(order.status);
     const here=state?.location===site.id;
     for(const [index,pin] of Array.from(pins.children).entries()){
-      pin.hidden=showLocal||pin.dataset.zone!==region.id;
+      pin.hidden=showLocal||view.all||pin.dataset.zone!==region.id;
       if(!pin.hidden){
         const s=sites[index];
         pin.style.left=(xOf(callouts[s.id]?.[0]??center(s).x,view)*100)+'%';
       }
       pin.setAttribute('aria-pressed',String(pin.dataset.site===site.id));
     }
-    $('town-title').textContent=showLocal?nearby.name:site.name;
-    $('town-district').textContent=showLocal?'Arcade Village':site.district;
+    $('town-title').textContent=showLocal&&!tracking?nearby.name:site.name;
+    $('town-district').textContent=showLocal&&!tracking?'Arcade Village':site.district;
     $('town-about').textContent=showLocal?'Look for gold B stops. Press SELECT at a shelter to ride to Old Town, Community Park or the main arcade.':site.description;
+    routeKey(legend,tracking?route:null);
+    if(tracking){
+      const bus=route.bus;
+      $('town-about').textContent=bus?[stopName(state,bus.from),stopName(state,bus.to)].filter(Boolean).join(' → '):'';
+    }
     $('town-detail').style.setProperty('--site',showLocal?'#ffd375':site.color);
     $('town-status').textContent= !active?'Waiting for the arcade…':notice||
-      (traveling?'P1 is on the way. Move the stick to take over.':
+      (traveling?(routeStatus(route)||'Planning the route…'):
       order?.location===site.id&&order.status==='failed'?'Route unavailable. Try Jump to.':
       order?.location===site.id&&order.status==='cancelled'?'Walk stopped.':
       showLocal?'Return to the main arcade':here?'You’re here.':state.area==='street'?'Select a route for Player 1.':'Travel from '+(sites.find(s=>s.id===state.location)?.name||'your location')+'.');
     walk.querySelector('span').textContent=traveling?'Stop walking':showLocal?'Walk to arcade':'Walk to';
-    if(jump.lastChild?.nodeType===3)jump.lastChild.nodeValue=showLocal?'Jump to arcade':'Jump to';
+    if(jump.lastChild?.nodeType===3)jump.lastChild.nodeValue=showLocal&&!tracking?'Jump to arcade':'Jump to';
     walk.disabled=jump.disabled=!!busy||!active;
-    const key=JSON.stringify([showLocal,nearby?.name,view.left,state?.layout?.floors,selected,state?.area,state?.location,state?.player,state?.player2,canvas.clientWidth,canvas.clientHeight,signature]);
-    if(active&&key!==painted){
+    const key=JSON.stringify([showLocal,nearby?.name,view,route,state?.layout?.floors,selected,state?.area,state?.location,state?.player,state?.player2,canvas.clientWidth,canvas.clientHeight,signature]);
+    if(!active&&painted){
+      canvas.width=canvas.width;
+      $('town-p1').hidden=$('town-p2').hidden=true;
+      painted='';
+    }else if(active&&key!==painted){
       if(showLocal)villageScene(canvas,state);
+      else if(view.all)tripScene(canvas,state,site,view);
       else townScene(canvas,state,selected,region,view);
       painted=key;
     }
@@ -468,7 +641,13 @@ export function createTownMap(){
       const zone=nearby?'nearby':next.area==='street'?regionOf(next.player.y).id:'';
       const atStop=next.area==='street'&&next.layout.floors?.some(t=>t.id==='bus'&&
         Math.hypot(next.player.x-t.x-t.w/2,next.player.y-t.y-t.h/2)<2.4);
-      if(next.tour||(zone!==lastZone&&(nearby||lastZone==='nearby'||atStop))){
+      const trip=next.walk?.mode==='walk'&&next.walk.location&&['pending','walking'].includes(next.walk.status)?next.walk:null;
+      if(trip?.id!==lastTrip){
+        if(trip){following=true;selected=trip.location;manual=false;}
+        else following=false;
+        lastTrip=trip?.id;frame=null;
+      }
+      if(next.tour||(!trip&&zone!==lastZone&&(nearby||lastZone==='nearby'||atStop))){
         manual=false;
         // A ride can switch districts even when no kiosk order is active.
         if(zone&&!nearby&&!next.tour)selected=regions.find(r=>r.id===zone).first;
@@ -491,7 +670,7 @@ export function createTownMap(){
   }
   $('town-prev').onclick=()=>cycle(-1);$('town-next').onclick=()=>cycle(1);
   canvas.onclick=e=>{
-    if(showLocal)return;
+    if(showLocal||view.all)return;
     const bounds=canvas.getBoundingClientRect(),x=(e.clientX-bounds.left)*view.width/bounds.width+view.left,y=(e.clientY-bounds.top)*region.height/bounds.height+region.top;
     const hit=sites.find(o=>regionOf(o.entry.y)===region&&x>=o.x&&x<=o.x+o.w&&y>=o.y&&y<=o.y+o.h);
     if(hit)choose(hit.id);
@@ -601,6 +780,7 @@ function floorScene(canvas,pins,plan,selected,state){
     }
   }
   const players=state?.active&&state.area===plan.area?[state.player,state.player2]:[];
+  if(players.length)routeOverlay(g,activeRoute(state),x,y);
   for(const [i,pin] of [...pins.children].entries()){
     const r=rooms[i],width=r.w*scale,height=r.h*scale;
     Object.assign(pin.style,{left:x(r.x)+'px',top:y(r.y)+'px',width:width+'px',height:height+'px'});
@@ -648,7 +828,9 @@ export function createFloorMap(){
   const buildings=[...document.querySelectorAll('#floor-tabs [data-building]')];
   const floors=[...document.querySelectorAll('#floor-tabs [data-floor]')];
   let state,plans=[],area,selected,browsing=false,busy=false,notice='',signature='',painted='';
-  const current=()=>plans.find(f=>f.area===area);
+  let followRoom=false,lastOrder=null;
+  const targetPlan=()=>plans.find(f=>f.area===area);
+  const current=()=>(followRoom&&activeRoute(state)&&plans.find(f=>f.area===state.area))||targetPlan();
   const findRoom=id=>plans.find(f=>f.rooms.some(r=>r.id===id));
   function pick(plan,id){
     area=plan.area;
@@ -657,7 +839,7 @@ export function createFloorMap(){
   }
   function choose(plan,id){
     if(!plan)return;
-    browsing=true;pick(plan,id||state?.roomId);draw();
+    followRoom=false;browsing=true;pick(plan,id||state?.roomId);draw();
   }
   function cycle(delta){
     const f=current(),idx=f.rooms.findIndex(r=>r.id===selected);
@@ -665,7 +847,9 @@ export function createFloorMap(){
   }
   function draw(){
     const plan=current();if(!plan)return;
-    const room=plan.rooms.find(r=>r.id===selected);
+    // Follow the visitors through the stair halls while the side panel
+    // and Stop walking control stay bound to the requested room.
+    const target=targetPlan(),room=target.rooms.find(r=>r.id===selected);
     const active=!!(state?.active&&state.walkable&&state.layout?.plans?.length);
     const here=state?.roomId===selected,order=state?.walk;
     const status=order?.roomId===selected?order.status:null,traveling=['pending','walking'].includes(status);
@@ -688,13 +872,13 @@ export function createFloorMap(){
       b.setAttribute('aria-pressed',String(plan.code===b.dataset.floor));
       b.hidden=!plans.some(f=>f.building===plan.building&&f.code===b.dataset.floor);
     }
-    const icon = room.id.endsWith(':stairs') ? 'stairs' : plan.building==='home' ? 'tv' : 'cab';
+    const icon = room.id.endsWith(':stairs') ? 'stairs' : target.building==='home' ? 'tv' : 'cab';
     if ($('room-icon').getAttribute('href')!=='#tp-'+icon) $('room-icon').setAttribute('href','#tp-'+icon);
-    $('floor-index').textContent='Room '+(plan.rooms.indexOf(room)+1)+' / '+plan.rooms.length;
-    $('floor-level').textContent=(plan.building==='home'?'Console house':'Arcade')+' · '+plan.code;
+    $('floor-index').textContent='Room '+(target.rooms.indexOf(room)+1)+' / '+target.rooms.length;
+    $('floor-level').textContent=(target.building==='home'?'Console house':'Arcade')+' · '+target.code;
     $('floor-title').textContent=room.name;
     $('floor-detail').style.setProperty('--site',room.color);
-    $('floor-count').textContent=room.count==null?'':room.count+(plan.building==='home'?' console':' cabinet')+(room.count===1?'':'s');
+    $('floor-count').textContent=room.count==null?'':room.count+(target.building==='home'?' console':' cabinet')+(room.count===1?'':'s');
     $('floor-about').textContent=room.detail;
     const origin=live?live.code+' · '+(live.rooms.find(r=>r.id===state.roomId)?.name||live.name):state?.room;
     $('floor-status').textContent=!active?'Waiting for the arcade…':notice||
@@ -704,14 +888,20 @@ export function createFloorMap(){
     $('floor-find').disabled=!active||!live;
     walk.querySelector('span').textContent=traveling?'Stop walking':'Walk to';
     walk.disabled=jump.disabled=busy||!active;
-    const frame=JSON.stringify([signature,selected,state?.active,state?.area,state?.player,state?.player2,canvas.clientWidth,canvas.clientHeight]);
+    const frame=JSON.stringify([signature,selected,state?.active,state?.area,state?.player,state?.player2,activeRoute(state),canvas.clientWidth,canvas.clientHeight]);
     if(frame!==painted){floorScene(canvas,pins,plan,selected,state);painted=frame;}
   }
   function update(next){
     state=next;
     if(next?.layout?.plans?.length){
       plans=next.layout.plans;
-      if(!browsing||!findRoom(selected)){
+      const trip=next.walk?.roomId&&next.walk.mode==='walk'&&['pending','walking'].includes(next.walk.status)?next.walk:null;
+      if(lastOrder!==trip?.id){
+        lastOrder=trip?.id;followRoom=!!trip;
+      }
+      if(followRoom&&findRoom(trip.roomId)){
+        pick(findRoom(trip.roomId),trip.roomId);
+      }else if(!browsing||!findRoom(selected)){
         const plan=plans.find(f=>f.area===next.area)||plans[0];
         pick(plan,next.roomId);
       }
@@ -734,11 +924,11 @@ export function createFloorMap(){
     ||plans.find(f=>f.building===b.dataset.building));
   for(const b of floors)b.onclick=()=>choose(plans.find(f=>f.building===current().building&&f.code===b.dataset.floor));
   $('floor-prev').onclick=()=>cycle(-1);$('floor-next').onclick=()=>cycle(1);
-  $('floor-find').onclick=()=>{browsing=false;update(state);};
+  $('floor-find').onclick=()=>{browsing=false;lastOrder=null;update(state);};
   walk.onclick=()=>travel('walk');jump.onclick=()=>travel('jump');
   new ResizeObserver(()=>{painted='';if(!$('floor').hidden)draw();}).observe(canvas);
   return {update,get browsing(){return browsing;},follow(){browsing=false;},open(next){
-    browsing=true;
+    browsing=true;lastOrder=null;
     const target=next?.walk?.roomId||next?.roomId,all=next?.layout?.plans;
     if(all?.length)pick(all.find(f=>f.rooms.some(r=>r.id===target))||all[0],target);
   }};

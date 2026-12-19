@@ -212,6 +212,11 @@ dialog p { color:#c1ced9; font-size:var(--text); line-height:1.45; margin:14px 0
 .town-heading,.town-heading>div:last-child,.journey,.town-options button,#floor-find { display:flex; align-items:center; gap:8px; }
 .town-heading { justify-content:space-between; color:var(--muted); font-size:clamp(14px,1.26vw,21px); font-variant-numeric:tabular-nums; }
 .town-heading button { display:grid; place-items:center; width:var(--touch); padding:0; font-size:var(--text); background:var(--raised); border-color:var(--line); }
+.route-key { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; margin-top:10px; color:#f3f9ff; font-size:clamp(13px,1.35vw,18px); font-weight:650; }
+.route-key:empty { display:none; }
+.route-key span { display:flex; align-items:center; gap:7px; }
+.route-key span::before { content:""; width:28px; border-top:5px dotted #62ffdc; }
+.route-key span+span::before { border-top:4px solid #ffb347; }
 .town-copy { margin-block:auto; }
 .town-copy .venue-art { display:block; width:clamp(80px,13vh,142px); height:auto; margin:0 0 6px -1.1vw; color:var(--site); }
 #town-title,#floor-title { overflow-wrap:anywhere; line-height:1.1; }

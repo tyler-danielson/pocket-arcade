@@ -45,6 +45,9 @@
       if(this.elapsed>=2*STOP)this.done=true;
     }
     get stop(){return this.transferred?this.route.to:this.from;}
+    // The map connects shelters while the shuttle drives away and pulls
+    // back in. Hold the marker at each curb while the doors are open.
+    get progress(){return Math.round(1000*ease((this.elapsed-3.99)/(STOP+1.55-3.99)))/1000;}
     get scene(){
       const frame=pose(this.elapsed);
       if(this.guided){
