@@ -41,6 +41,8 @@ The admin and companion share a temporary database. Stop the demo with Ctrl+C to
 
 Follow the floor arrows to the stair halls. Both the arcade and console house have three floors. Doors open as you approach. Outside, watch a pedestrian wait on the curb and cross when the walking figure lights up. Cars and buses leave the crosswalk clear. You can still cross freely.
 
+In Wander mode on the cabinet, both visitors explore on foot. They take their time on long walks, stop at shelters and use the doors and stairs to reach rooms. The pause at each destination starts when they arrive. Move a stick to take over where they are. Bus rides and **Jump To** remain available when you choose them.
+
 To try the snow in the browser demo, append `?season=winter&weather=snow` to the page address and head outside. Both players and pedestrians leave footprints. Cars and buses press tracks into the snow, and fresh snow gradually fills them in.
 
 Grab the red shovel just right of the arcade doors with **Select**, **E** or **Enter**. Walk to push a pile, then press **Back** or **B** three times to build a snowman. Player two can use **U** and **O** or the second controller. Watch the orange plows clear the streets and the snow gradually cover them again. See the [winter guide](pocket-arcade/SNOW.md) for details.

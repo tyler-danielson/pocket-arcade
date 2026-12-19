@@ -272,11 +272,12 @@
     if(image){
       const row=Math.max(0,sp.facings.findIndex(f=>f.toLowerCase()===pl.facing));
       const walk=sp.walkFrames||[0,1,2,3],phase=passerby?pl.index:0;
-      const frame=pl.moving?walk[(Math.floor(time*(sp.fps||8))+phase)%walk.length]:(sp.idleFrame||0);
+      const stride=tour.active&&!passerby?time*ArcadeFollow.STROLL:time;
+      const frame=pl.moving?walk[(Math.floor(stride*(sp.fps||8))+phase)%walk.length]:(sp.idleFrame||0);
       const sw=sp.width/sp.cols,sh=sp.height/sp.rows;
       const source=sp.rects?.[row]?.[frame]||[frame*sw,row*sh,sw,sh];
       const h=s*2.0,w=h*source[2]/source[3],anchor=sp.anchor||[.5,.91];
-      const bounce=pl.moving&&!reducedMotion?Math.sin(time*16+phase)*s*.018:0;
+      const bounce=pl.moving&&!reducedMotion?Math.sin(stride*16+phase)*s*.018:0;
       const x=p[0]-w*anchor[0],y=p[1]-h*anchor[1]+bounce;
       if(passerby)ctx.drawImage(ArcadeAttract.outfit(image,pl.index,source),x,y,w,h);
       else ctx.drawImage(image,...source,x,y,w,h);
@@ -405,11 +406,28 @@
     for(const cab of world.arcadeFloor.cabinets){if(!cabinetsByRoom.has(cab.roomId))cabinetsByRoom.set(cab.roomId,[]);cabinetsByRoom.get(cab.roomId).push(cab);}
     paintedState='';
   }
+  // Different floors use independent coordinate systems. Blend the last
+  // doorstep view into the walk out of the matching door on the next floor.
+  let crossing=null;
+  function drawCrossing(){
+    const t=clamp((time-crossing.start)/.72,0,1);
+    if(t===1||!tour.active||reducedMotion||profileTransition){
+      crossing.image.width=0;
+      crossing=null;
+      return;
+    }
+    ctx.save();
+    ctx.globalAlpha=1-t*t*(3-2*t);
+    ctx.drawImage(crossing.image,0,0,width,height);
+    ctx.restore();
+  }
   function updateRoom() {
     if(cameraArea!==world.area){
+      if(tour.active&&!reducedMotion&&!profileTransition)crossing={start:time,image:sceneCopy()};
       if(world.levels[cameraArea]&&!tour.active&&!tourCamera)arcadeZoom=camera.zoom;
       cameraArea=world.area;townZoom=null;
-      camera.zoom=world.venue?venueZoom():world.place?Math.min(arcadeZoom,clamp(height/735,.77,world.houseFloor?1.03:1.3)):arcadeZoom;
+      if(!crossing||world.venue)
+        camera.zoom=world.venue?venueZoom():world.place?Math.min(arcadeZoom,clamp(height/735,.77,world.houseFloor?1.03:1.3)):arcadeZoom;
       lastCardState=lastMapState=paintedState='';lastRoomId=null;recenter(true);
     }
     currentRoom=world.getRoomAt(world.player.x,world.player.y);const district=world.area==='street'?ArcadeTown.district(world.player):null;
@@ -789,11 +807,12 @@
     }
     const p=shot?raw(shot.x,shot.y,shot.z):focusPoint();
     if(shot){
-      camera.zoom=ease(camera.zoom,shot.zoom);
+      camera.zoom+=(shot.zoom-camera.zoom)*(1-Math.exp(-dt*1.6));
+      if(Math.abs(camera.zoom-shot.zoom)<.0001)camera.zoom=shot.zoom;
       if(previews.frame(tour.game)!==null)p[0]+=width*shot.offset/camera.zoom;
     }
     // A long-distance bus transfer during a tablet walk skips all intervening blocks.
-    if(world.area==='street'&&Math.hypot(camera.x-p[0],camera.y-p[1])>BASE*38){
+    if(!tour.active&&world.area==='street'&&Math.hypot(camera.x-p[0],camera.y-p[1])>BASE*38){
       camera.x=p[0];camera.y=p[1];return;
     }
     camera.x=ease(camera.x,p[0]);camera.y=ease(camera.y,p[1]);
@@ -920,7 +939,7 @@
     const sx2=modalOpen()?0:p2x+(keys.has('l')?1:0)-(keys.has('j')?1:0),sy2=modalOpen()?0:p2y+(keys.has('k')?1:0)-(keys.has('i')?1:0);
     const axisY=(world.placeAt(world.player2Area)||world.themed)&&Math.abs(sx2)===Math.abs(sy2)?sy2:sy2/SQ;
     const dx2=(sx2+axisY)/2,dy2=(axisY-sx2)/2,len2=Math.hypot(dx2,dy2),strength2=Math.min(1,Math.hypot(sx2,sy2));
-    follower.step(len2?dx2/len2*strength2:0,len2?dy2/len2*strength2:0,dt,{paused:modalOpen()});
+    follower.step(len2?dx2/len2*strength2:0,len2?dy2/len2*strength2:0,dt,{paused:modalOpen(),wander:tour.active});
     near=world.nearby();nearTicket=world.nearbyTicket();
     // Passing another machine en route should not replace the featured game.
     if(tour.active&&near?.id!==tour.game)near=null;
@@ -949,9 +968,10 @@
     if(profileTransition&&profileTransition.view!==profileView())endProfileTransition();
     const marqueeFrame=Math.floor(marqueeTime*30),animate=animatedMarquees>0&&!modalOpen()&&marqueeFrame!==lastMarqueeFrame;
     const profileFrame=profileTransition?Math.floor(now*.03):-1;
-    const repaint=state!==paintedState||animate;
+    const repaint=state!==paintedState||animate||!!crossing;
     if(repaint){renderWorld();renderedFrames++;paintedState=state;lastMarqueeFrame=marqueeFrame;
       if(profileTransition){const first=!profileTransition.to;if(profileTransition.to){profileTransition.to.width=0;profileTransition.to.height=0;}profileTransition.to=sceneCopy();if(first)profileTransition.start=performance.now();}}
+    if(crossing)drawCrossing();
     if(profileTransition&&(repaint||profileFrame!==lastProfileFrame))drawProfileTransition();
     lastProfileFrame=profileFrame;
     const mapState=[player.x,player.y,world.together?p2.x:null,world.together?p2.y:null,geometryBuilds,revealRevision].join('|');

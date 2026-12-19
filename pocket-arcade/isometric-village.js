@@ -149,7 +149,7 @@
     }
     // Plan from block addresses, so choosing a walk never fills the cache
     // with distant scenery. A block without a stop borders one with a stop.
-    function tourRoute(origin,direction,previous,pause){
+    function tourRoute(origin,previous,pause){
       const i0=column(origin.x),j0=row(origin.y),starts=[];
       for(let i=i0-3;i<=i0+3;i++)for(let j=j0-4;j<=j0+4;j++){
         if(!outside(i,j)||(i+j)%2===0)continue;
@@ -163,15 +163,22 @@
       const neighbors=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>block(i+dx,j+dy))
         .filter(b=>b?.bus&&b.bus.id!==previous);
       const last=choose(neighbors),stop=last.bus;
-      const route=routes(stop).find(r=>r.to.id===direction);
       // Both viewpoints are on the clear sidewalk used by local pedestrians.
       // Approach the shelter from another storefront, then use its boarding pad.
       const look=(b,k)=>({point:{x:b.lots[k].x,y:b.y+10.62},name:b.name,pause});
       return [
         look(first,1),look(last,stop.x<last.x+17?2:0),
-        {point:stop.landing,from:stop.id,to:direction,name:stop.name,title:route.title,pause:2.4},
-        {point:route.to.landing,arrival:true,name:route.to.name,title:route.title,pause:1.6}
+        {point:stop.landing,shelter:stop.id,name:stop.name,pause:2.4}
       ];
+    }
+    // A tour can start arbitrarily far out in the generated village. Give the
+    // pathfinder one nearby sidewalk at a time until it reaches the main map.
+    function walkLeg(origin,goal){
+      const b=at(origin.x,origin.y);
+      if(!b||distance(origin,goal)<80)return null;
+      const i=b.i+Math.sign(column(goal.x)-b.i),j=b.j+Math.sign(row(goal.y)-b.j);
+      if(!outside(i,j))return null;
+      return {x:X+i*W+17.72,y:Y+j*H+10.62};
     }
     // The tablet receives just the surrounding nine blocks in local
     // coordinates, so the size of a map update never grows with distance.
@@ -201,7 +208,7 @@
       b.chart={x,y,floors};
       return b.chart;
     }
-    return {at,block,around,closest,nearby,routes,tourRoute,chart,get size(){return cache.size;}};
+    return {at,block,around,closest,nearby,routes,tourRoute,walkLeg,chart,get size(){return cache.size;}};
   }
 
   // Draw only blocks in the camera's isometric footprint. At overview

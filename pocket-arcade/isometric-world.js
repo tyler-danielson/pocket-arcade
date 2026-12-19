@@ -396,15 +396,18 @@
       this.rejoinPlayer2();
       return true;
     }
-    // Route long kiosk and attract walks back through a local bus stop
+    // Route long kiosk walks back through a local bus stop
     // before asking the short-range pathfinder to cross the historic map.
     villageTransfer(){
       if(!this.villageBlock)return null;
       const s=town.village.closest(this.player);
       return {point:s.landing,to:'center'};
     }
-    villageTour(origin,direction,previous,pause){
-      return town.village.tourRoute(origin,direction,previous,pause);
+    villageTour(origin,previous,pause){
+      return town.village.tourRoute(origin,previous,pause);
+    }
+    villageWalkLeg(goal){
+      return town.village.walkLeg(this.player,goal);
     }
     get townPlan(){return town.plan;}
     destination(id){return town.byId.get(id);}
@@ -478,7 +481,7 @@
       })||null;
     }
 
-    useDoor(player=this.player){
+    useDoor(player=this.player,{onFoot=false}={}){
       const second=player===this.player2;
       if(!second&&player!==this.player)return false;
       const door=this.nearbyDoor(player);
@@ -491,7 +494,7 @@
         ?arcadeDoors.get(site):this.doorsFor(area).find(d=>d.destination===from);
       if(!arrival)return false;
       // When P2 comes back, start at the threshold so the walk in is visible.
-      const offset=door.stair ? .32 : second&&this._sameScene(area,site) ? .48 : 2.18;
+      const offset=door.stair ? .32 : onFoot||second&&this._sameScene(area,site) ? .48 : 2.18;
       const east=arrival.alongX===false;
       Object.assign(player,{x:door.stair?player.x:arrival.x+(east?offset:0),
         y:arrival.y+(east?0:arrival.side*offset),facing:east?'se':arrival.side>0?'sw':'ne',moving:false});
@@ -500,11 +503,13 @@
         this._locatePlayer2(area,site);
         return true;
       }
+      const previousSite=this.arcadeSite;
       this.area=area;
       this.arcadeSite=site;
       this._nearbyId=null;
       this._arrival={door:arrival,held:true};
       if(this._away)this._locatePlayer2(this._away.area,this._away.site);
+      else if(onFoot)this._locatePlayer2(from,previousSite);
       else{
         this.rejoinPlayer2(arrival.side);
         this._arrival2={door:arrival,held:true};

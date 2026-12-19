@@ -14,11 +14,12 @@ function arcade() {
 test('wander the whole town between cabinet visits, using real doors and stairs with P2 following', () => {
   const world = arcade(), tour = new CabinetTour(world), follower = new Follower(world);
   const games = [], places = [], areas = new Set(), street = new Set();
-  const destinations = world.townPlan.locations.filter(p=>!['arcade','home'].includes(p.id));
+  const destinations = world.townPlan.locations.filter(p=>p.id!=='arcade');
   let arrived = null, pause = 0, townCount = 0;
-  const rides=[],scenic=new Set();
+  const shelters=new Set(),scenic=new Set();
+  world.rideBus=world.jumpTo=()=>assert.fail('Wander should stay on foot');
   const cycles=Math.ceil(destinations.length/3);
-  for (let i=0; i<90000 && games.length<cycles; i++) {
+  for (let i=0; i<180000 && games.length<cycles; i++) {
     const now = i * 1000 / 24;
     if (i%6 === 0 && tour.update(120,true,now)) {
       if (arrived !== null) assert.ok(now-arrived >= pause);
@@ -27,23 +28,22 @@ test('wander the whole town between cabinet visits, using real doors and stairs 
     assert.ok(tour.active);
     const before = world.area, {x,y} = world.player;
     const via=tour.walk.waypoint;
-    const boarding=via?.to&&tour.walk.waited>=via.pause;
-    if(boarding){
-      assert.equal(world.nearbyBus()?.id,via.from);
-      assert.ok(world.villageBlock);
-    }
+    const before2=world.player2Area,p2={...world.player2};
     tour.walk.step(0,0,1/24);
-    follower.step(0,0,1/24);
-    if(boarding){
-      assert.equal(world.nearbyBus()?.id,via.to);
-      assert.ok(tour.walk.waypoint.arrival&&world.together);
-      assert.ok(Math.hypot(world.player2.x-world.player.x,world.player2.y-world.player.y)<2);
-      rides.push(via.to);
-    }else if(before===world.area)assert.ok(Math.hypot(world.player.x-x,world.player.y-y)<=.132,'No unplanned jumps');
+    follower.step(0,0,1/24,{wander:true});
+    if(before===world.area)assert.ok(Math.hypot(world.player.x-x,world.player.y-y)<=.082,'P1 strolls');
+    else assert.ok(world.arrivalDoor&&world.nearbyDoor(),'P1 enters at the threshold');
+    if(before2===world.player2Area)assert.ok(Math.hypot(world.player2.x-p2.x,world.player2.y-p2.y)<=.111,'P2 strolls');
+    else assert.ok(world.nearbyDoor(world.player2),'P2 walks through a door');
     if(tour.walk.waited>0&&world.villageBlock){
-      assert.equal(world.villageBlock.name,tour.walk.waypoint.name);
       assert.ok(tour.destination.location&&!tour.game);
-      if(!via.to)scenic.add(via);
+      if(via.shelter){
+        assert.equal(world.nearbyBus()?.id,via.shelter);
+        shelters.add(via);
+      }else{
+        assert.equal(world.villageBlock.name,via.name);
+        scenic.add(via);
+      }
     }
     if (world.area==='street') street.add(Math.round(world.player.y));
     const near = world.nearby();
@@ -65,9 +65,8 @@ test('wander the whole town between cabinet visits, using real doors and stairs 
     }
   }
   assert.ok(street.size>37);
-  assert.deepEqual(rides.slice(0,2),['north','south']);
-  assert.ok(rides.length<=Math.ceil(places.length/4));
-  assert.equal(scenic.size,rides.length*2);
+  assert.ok(shelters.size>=2);
+  assert.equal(scenic.size,shelters.size*2);
   assert.deepEqual(new Set(places.slice(0,destinations.length)),new Set(destinations.map(d=>d.id)));
   assert.equal(games.length,cycles);
   assert.equal(new Set(games.slice(0,6)).size,6);
@@ -175,6 +174,56 @@ test('configured pauses count from arrival and a new mix starts after the curren
   assert.ok(tour.destination.location);
 });
 
+test('a long walk keeps its destination past 90 seconds and never takes a return bus',()=>{
+  const world=arcade(),tour=new CabinetTour(world);
+  const {village}=require('./isometric-town.js');
+  world.area='street';
+  Object.assign(world.player,village.block(16,6).bus.landing);
+  world.rejoinPlayer2();
+  world.rideBus=world.jumpTo=()=>assert.fail('unexpected fast travel');
+  assert.ok(tour.walk.accept({id:'walk-home',location:'home'}));
+  const request=tour.walk.request;
+  assert.equal(tour.walk.waypoint,null);
+  let elapsed=0;
+  while(tour.walk.walking&&elapsed<600000){
+    tour.update(60,true,elapsed);
+    assert.equal(tour.walk.request,request);
+    const {x,y}=world.player,area=world.area;
+    tour.walk.step(0,0,.1);
+    if(area===world.area)assert.ok(Math.hypot(world.player.x-x,world.player.y-y)<.196);
+    elapsed+=100;
+  }
+  assert.ok(elapsed>180000);
+  assert.equal(request.status,'arrived');
+  assert.equal(world.area,'home');
+});
+
+test('house visits rotate through actual rooms on each floor and keep the companion destination',()=>{
+  const world=arcade(),tour=new CabinetTour(world),follower=new Follower(world);
+  const visited=new Set();
+  const rooms=Object.values(world.home.floors).flatMap(f=>f.rooms.map(r=>f.id+':'+r.id));
+  for(const id of rooms){
+    tour.places=[world.townPlan.locations.find(p=>p.id==='home')];
+    tour.untilVillage=3;
+    const stop=tour.nextPlace();
+    assert.ok(tour.walk.accept(stop));
+    assert.deepEqual(tour.destination,{location:'home'});
+    for(let i=0;i<1600&&tour.walk.walking;i++){
+      tour.walk.step(0,0,.1);
+      follower.step(0,0,.1,{wander:true});
+    }
+    assert.equal(tour.walk.request.status,'arrived');
+    visited.add(world.currentRoomId);
+    assert.ok(tour.walk.accept({id:'leave',location:'pizza'}));
+    for(let i=0;i<1600&&tour.walk.walking;i++){
+      tour.walk.step(0,0,.1);
+      follower.step(0,0,.1,{wander:true});
+    }
+    assert.equal(tour.walk.request.status,'arrived');
+  }
+  assert.deepEqual(visited,new Set(rooms));
+});
+
 test('failed routes skip the destination, back off and respect layout changes', () => {
   const world=arcade(),tour=new CabinetTour(world);
   for (let i=0;i<3;i++) {
@@ -210,7 +259,7 @@ function controls(live=null,holding=()=>true) {
   return {tour,read,pads,actions};
 }
 
-test('taking over at a village shelter cancels boarding in place without opening the menu',()=>{
+test('taking over at a village shelter stops the stroll in place without opening the menu',()=>{
   for(const input of ['p1','p2','backend']){
     const {tour,read,pads,actions}=controls(),world=tour.world;
     const {village}=require('./isometric-town.js');
@@ -224,10 +273,10 @@ test('taking over at a village shelter cancels boarding in place without opening
       if(now%300===0)tour.update(60,true,now,settings);
       const leg=tour.walk.waypoint;
       assert.ok(leg&&!tour.game);
-      if(leg.from&&tour.walk.waited>1)break;
+      if(leg.shelter&&tour.walk.waited>1)break;
       tour.walk.step(0,0,.1);
       follower.step(0,0,.1);
-      if(!leg.to&&tour.walk.waited>0)looks.set(leg,tour.walk.waited);
+      if(!leg.shelter&&tour.walk.waited>0)looks.set(leg,tour.walk.waited);
     }
     assert.ok(now<75000);
     assert.equal(looks.size,2);
