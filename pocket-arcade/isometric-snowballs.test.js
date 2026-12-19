@@ -7,13 +7,13 @@ const {paths,street}=require('./isometric-attract.js');
 const shovel=require('./isometric-shovel.js');
 const {create}=require('./isometric-snowballs.js');
 
-function scene(visible=()=>true,random=Math.random){
+function scene(visible=()=>true,random=Math.random,shovelRandom=()=>1){
   const world=new World({systems:[],games:[]});
   world.area='street';
   Object.assign(world.player,{x:8.1,y:4.05});
   world.rejoinPlayer2();
   Object.assign(world.player2,{x:7.12,y:4.34});
-  const tools=shovel.create({world,puff(){}});
+  const tools=shovel.create({world,random:shovelRandom,puff(){}});
   tools.update(true,false);
   const game=create({world,tools,town,paths,visible,random});
   const advance=frames=>{for(let i=0;i<frames;i++)game.tick(1/60,true);};
@@ -299,8 +299,8 @@ test('walkers use the curbside build and finish a turn back to the sidewalk afte
 
 const {CabinetTour,CabinetWalk,Follower}=require('./isometric-follow.js');
 const traffic=require('./isometric-traffic.js'),signals=require('./isometric-signals.js');
-function wanderScene(random=()=>0,kiosk=false){
-  const s=scene(()=>true,random),{game,world:w,tools}=s;
+function wanderScene(random=()=>0,kiosk=false,shovelRandom){
+  const s=scene(()=>true,random,shovelRandom),{game,world:w,tools}=s;
   const roads=traffic.mainLines(),grid=signals.sideStreets();
   tools.streets=traffic.streets(roads,grid,town.village,town.sidewalk,new Map());
   const tour=new CabinetTour(w),route=kiosk?new CabinetWalk(w):tour.walk,follower=new Follower(w);
@@ -308,9 +308,10 @@ function wanderScene(random=()=>0,kiosk=false){
   Object.assign(w.player,{x:1.75,y:2.3});Object.assign(w.player2,{x:.5,y:2.3});
   route.accept({id:'home',location:'home',mode:'walk'},[{point:{x:12,y:2.3},pause:.5,name:'Pizza'}]);
   function frame(dt=1/30){
-    tour.walk.setSnowballFight(game.wander(dt,follower.rejoining?null:route));
+    route.stepWinter(dt,!follower.rejoining,tools,game);
     route.step(0,0,dt);
     follower.step(0,0,dt,{route,wander:!kiosk});
+    tools.update(true,false);
     game.tick(dt,w.area==='street');
   }
   return {...s,tour,route,follower,frame};
@@ -329,7 +330,7 @@ test('Wander pauses for both players to throw from cover, then finishes the orig
       const before=w.visitors.map(p=>({...p}));
       frame(1/fps);
       assert.equal(route.request,order);
-      if(!route.snowballFight){
+      if(!route.winterActivity){
         if(frames&&w.area==='street'){
           resumed=true;
           assert.ok(game.players.every(f=>!f.joined&&!f.cover&&!f.duck));
@@ -366,7 +367,7 @@ test('Wander makes one decision per encounter and Walk To never joins',()=>{
     const {route,frame,game}=wanderScene(()=>{rolls++;return .9;},kiosk);
     for(let i=0;i<500&&route.walking;i++){
       frame();
-      assert.ok(!route.snowballFight&&game.players.every(f=>!f.joined));
+      assert.ok(!route.winterActivity&&game.players.every(f=>!f.joined));
     }
     assert.equal(rolls,kiosk?0:1);
     assert.equal(route.request.status,'arrived');
@@ -389,13 +390,119 @@ test('a crossing, transit wait or shovel keeps the pair out of play and takeover
   route.waited=.4;
   assert.equal(game.wander(dt,route),null);
   route.waited=0;
-  route.setSnowballFight(game.wander(dt,route));
-  assert.ok(route.snowballFight);
+  route.stepWinter(dt,true,tools,game);
+  assert.ok(route.winterActivity);
   for(let i=0;i<12;i++){game.wander(dt,route);game.tick(dt,true);}
   const before=w.visitors.map(p=>[p.x,p.y]);
   tour.interrupt(1000);
   assert.equal(game.wander(dt,null),null);
-  assert.ok(!route.snowballFight&&game.players.every(f=>!f.joined&&!f.wind&&!f.cover));
+  assert.ok(!route.winterActivity&&game.players.every(f=>!f.joined&&!f.wind&&!f.cover));
   assert.deepEqual(w.visitors.map(p=>[p.x,p.y]),before);
   assert.ok(game.toss(0),'manual throws available');
+});
+
+test('Wander borrows a shovel, clears snow, stacks a solid snowman and resumes the same trip',()=>{
+  for(const fps of [10,30,60]){
+    const {route,tools,game,world:w,frame}=wanderScene(()=>1,false,()=>0);
+    const stop=route.waypoint,order=route.request,stand=tools.nearby(),stages=new Set();
+    let borrowed=false,returned=false,cleared=0;
+    for(let i=0;i<32*fps&&route.walking;i++){
+      const before=w.visitors.map(p=>({...p}));
+      frame(1/fps);
+      const activity=route.winterActivity;
+      if(!activity){
+        if(borrowed&&!returned){
+          assert.equal(tools.nearby(),stand);
+          assert.ok(!tools.held(0)&&!w.visitors.some(p=>p.work));
+          returned=true;
+        }
+        continue;
+      }
+      assert.equal(route.request,order);
+      assert.equal(route.waypoint,stop);
+      assert.equal(route.mapRoute(w.streetChart).phase,'pause');
+      assert.ok(!game.players.some(f=>f.joined));
+      for(const [i,p] of w.visitors.entries()){
+        assert.ok(w.canOccupy(p.x,p.y)&&town.sidewalk(p.x,p.y));
+        assert.ok(Math.hypot(p.x-before[i].x,p.y-before[i].y)<2.1/fps);
+      }
+      if(tools.held(0)){
+        borrowed=true;
+        assert.equal(tools.nearby(1),null);
+        assert.equal(w.player.work.kind,'shovel');
+      }
+      if(w.player2.work?.kind==='pack')cleared=tools.snow.stats().cleared;
+      if(tools.snowmen.length){
+        const m=tools.snowmen[0];
+        assert.ok(m.wander&&!w.canOccupy(m.x,m.y)&&!w.streetLanding(m.x,m.y));
+        stages.add(m.stage);
+      }
+    }
+    assert.ok(borrowed&&returned&&cleared>1);
+    assert.deepEqual([...stages],[1,2,3]);
+    const {cleared:cut,piled}=tools.snow.stats();
+    assert.ok(Math.abs(cut-piled-.84)<.001);
+    assert.equal(w.area,'home');
+    assert.equal(order.status,'arrived');
+  }
+});
+
+test('Wander alternates the shovel and leaves a manual shovel and unfinished builds alone',()=>{
+  const {world:w,tools,route,frame}=wanderScene(()=>1,false,()=>0);
+  assert.ok(tools.toggle(1));
+  assert.equal(tools.wander(.1,route),null);
+  assert.ok(tools.held(1));
+  tools.toggle(1);
+  const stand=tools.nearby(1),original={...stand};
+  for(let i=0;i<160;i++){
+    frame(.1);
+    if(!route.winterActivity)break;
+  }
+  assert.equal(tools.nearby(),stand);
+  assert.deepEqual(stand,original);
+  assert.equal(tools.snowmen[0].stage,3);
+  Object.assign(w.player,{x:12.7,y:2.3});Object.assign(w.player2,{x:11.5,y:2.3});
+  assert.equal(tools.wander(.1,route),null);
+  for(let i=0;i<900;i++)tools.wander(.1,null);
+  for(let i=0;i<100&&tools.snowmen.length===1;i++)frame(.1);
+  assert.ok(tools.held(1)&&!tools.held(0));
+  assert.equal(tools.snowmen[1].stage,1);
+  const before=w.visitors.map(p=>[p.x,p.y]);
+  route.cancel();
+  tools.wander(.1,null);
+  assert.deepEqual(w.visitors.map(p=>[p.x,p.y]),before);
+  assert.ok(!tools.held(1)&&w.visitors.every(p=>!p.work));
+  assert.equal(tools.buildHint(1),'Add body');
+});
+
+test('shoveling skips Walk To, transit, crossings, reduced motion and previously declined shovels',()=>{
+  let rolls=0;
+  const decline=()=>{rolls++;return .9;};
+  for(const kiosk of [true,false]){
+    const {tools,route}=wanderScene(()=>1,kiosk,decline);
+    const skip=()=>assert.equal(tools.wander(.1,route),null);
+    route.crossing={waiting:true};skip();route.crossing=null;
+    route.waited=1;skip();route.waited=0;
+    route.waypoints.unshift({shelter:true,point:{x:2,y:2.3}});skip();
+    route.waypoints[0]={arrival:true};skip();route.waypoints.shift();
+    tools.update(true,true);skip();tools.update(true,false);
+    assert.equal(rolls,0);
+    for(let i=0;i<60;i++)skip();
+    assert.equal(rolls,kiosk?0:1);
+  }
+});
+
+test('a new obstacle, thaw or manual takeover immediately releases both players and the borrowed tool',()=>{
+  for(const reason of ['obstacle','thaw','input']){
+    const {tools,game,world:w,route,tour,frame}=wanderScene(()=>0,false,()=>0);
+    for(let i=0;i<25;i++)frame(.1);
+    assert.ok(tools.held(0));
+    const before=w.visitors.map(p=>[p.x,p.y]);
+    if(reason==='thaw')tools.update(false,false);
+    else if(reason==='input')tour.interrupt(1234);
+    else{tools.snowmen.push({...route.winterActivity.end,stage:1});w.snowRevision++;}
+    route.stepWinter(.1,tour.active,tools,game);
+    assert.ok(!route.winterActivity&&!tools.held(0)&&!w.visitors.some(p=>p.work));
+    assert.deepEqual(w.visitors.map(p=>[p.x,p.y]),before);
+  }
 });

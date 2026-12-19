@@ -191,13 +191,16 @@
     constructor(world,{wander=false}={}){this.world=world;this.wander=wander;this.request=null;}
     get walking(){return this.request?.status==='walking';}
     get waypoint(){return this.waypoints?.[0]||null;}
-    setSnowballFight(group){
-      if(this.snowballFight&&!group){
-        // The players may have moved behind cover. Keep the itinerary and
-        // destination, but plan the next stretch from their actual feet.
+    stepWinter(dt,enabled,tools,snowballs){
+      const route=enabled?this:null;
+      const work=tools.wander(dt,snowballs.players.some(f=>f.joined)?null:route);
+      const fight=snowballs.wander(dt,work?null:route);
+      if(this.winterActivity&&!fight&&!work){
+        // Keep the itinerary and plan the next stretch from the players'
+        // actual feet after they finish playing or return the shovel.
         this.path=[];this.search=null;this.stuck=0;this.retries=0;
       }
-      this.snowballFight=group;
+      this.winterActivity=fight?{name:'Snowball fight',group:fight}:work;
     }
     // The tour chooses its destination after it chooses the shelter.
     // Preview the last sidewalk leg in bounded slices, separately from
@@ -223,7 +226,7 @@
       const via=this.waypoint;
       const aboard=this.wander?!!(ride?.wander&&via?.arrival):ride?.order===this.request;
       const arrival=via?.shelter?this.waypoints[1]:via?.arrival?via:null;
-      const phase=this.snowballFight?'pause':aboard?'ride':via?.arrival?'arrive':via?.shelter&&this.waited?'wait':
+      const phase=this.winterActivity?'pause':aboard?'ride':via?.arrival?'arrive':via?.shelter&&this.waited?'wait':
         this.crossing?.waiting?'signal':this.wander&&via&&this.waited?'pause':'walk';
       const route={phase,path:mapLine(this.world.player,this.path,point,!!this.crossing&&!this.crossing.waiting)};
       if(this.wander){
@@ -248,7 +251,7 @@
       return route;
     }
     accept(order,itinerary=null){
-      if(!order||this.request?.id!==order.id){this.crossing=null;this.snowballFight=null;}
+      if(!order||this.request?.id!==order.id){this.crossing=null;this.winterActivity=null;}
       if(!order){this.request=null;this.waypoints=[];this.waited=0;return false;}
       if(this.request?.id===order.id)return false; // Acknowledgements can cross a manual takeover.
       this.request={id:order.id,status:'walking'};
@@ -272,7 +275,7 @@
     }
     cancel(){
       if(this.walking)this.request.status='cancelled';
-      this.snowballFight=null;
+      this.winterActivity=null;
       this.crossing=null;
     }
     waitOrCross(dt){
@@ -315,7 +318,7 @@
       const world=this.world,p=world.player;
       if(dx||dy||this.structure!==world.rooms)this.cancel();
       if(!this.walking||dt<=0)return world.step(dx,dy,dt);
-      if(this.snowballFight)return p;
+      if(this.winterActivity)return p;
       if(this.crossing)return this.waitOrCross(dt);
       if(world.area==='street'&&this.navigation.snowRevision!==world.snowRevision){
         // Discard both the route and cached grid clearance, keeping the trip and bus stops.
@@ -595,7 +598,7 @@
       if(![dx,dy,dt].every(Number.isFinite)||dt<=0)return;
       dt=Math.min(dt,.1);
       const world=this.world,p=world.player2,area=world.player2Area,door=world.returnDoor;
-      if(wander&&route?.snowballFight&&!dx&&!dy){this.structure=null;return;}
+      if(wander&&route?.winterActivity&&!dx&&!dy){this.structure=null;return;}
       const streets=area==='street'&&(wander||route?.walking&&!route.jump)?route?.streets:null;
       const cross=streets&&route.crossing;
       if(cross&&!cross.waiting)return;

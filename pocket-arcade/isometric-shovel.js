@@ -412,7 +412,7 @@
     [-13,-29],[15.12,-18],[-42,-32],[-37,10],[-8.8,71.7],[12,80],
     [9,101],[-19,90],[34,86],[50,1],[-43,74]
   ];
-  function create({g,world,project,getScale,puff}){
+  function create({g,world,project,getScale,puff,random=Math.random}){
     // Powder is cached by terrain cell. Packing a base should block feet,
     // but leave the surrounding snow available for the body and head.
     const allowed=(x,y)=>world.canOccupyTerrain(x,y,.055,'street')&&
@@ -421,6 +421,7 @@
     const changes=new Map(),carried=[null,null];
     let enabled=false,outside=false,still=false,outer=[],revision=0;
     function reset(){
+      finishWork();passed=null;cooldown=0;nextWorker=0;
       if(snowmen.length)world.snowRevision++;
       pedestrians.length=0;
       carried.fill(null);changes.clear();snow.clear();snowmen.length=0;outer=[];enabled=outside=false;revision++;
@@ -477,12 +478,36 @@
       }
       revision++;
     }
+    // Neighbors and Wander players start at the same fixed point on each
+    // frame. Only the distance the blade has actually traveled moves snow.
+    function shovelRun(p,job,run,dx,dy,nx,ny){
+      const ready=.65,stroke=1.15,turn=ready+3*stroke,stack=turn+.6,t=job.elapsed;
+      const strokeTime=max(0,(t-ready)/stroke),i=min(2,floor(strokeTime));
+      const phase=min(1,strokeTime-i),a=min(1,phase/.76);
+      const distance=run*(i+a*a*(3-2*a))/3;
+      if(distance-job.cut>=.08||distance>job.cut&&a===1){
+        sweep(p.x+dx*job.cut,p.y+dy*job.cut,dx,dy,distance-job.cut);
+        job.cut=distance;
+      }
+      p.x+=dx*distance;p.y+=dy*distance;
+      p.moving=t>ready&&t<turn&&phase<.76;
+      if(t<stack){
+        const arc=max(0,(t-turn)/(stack-turn))*Math.PI/2;
+        const c=cos(arc),s=sin(arc);
+        const lift=phase>.76?sin((phase-.76)*Math.PI/.24):0;
+        p.work={kind:'shovel',dx:c*dx+s*nx,dy:c*dy+s*ny,
+          lift:.28*(t<ready?1-t/ready:t<turn?lift:s),
+          lean:p.moving?.16*sin(a*Math.PI):0};
+      }
+      return t-stack;
+    }
     function update(covered,reduced,fallSeconds=0){
       if(!covered){if(enabled)reset();return;}
       if(snow.accumulate(fallSeconds))revision++;
       still=reduced;enabled=true;outside=world.area==='street';
+      if(!outside||still)finishWork();
       for(let i=0;i<2;i++){
-        const a=carried[i];if(!a)continue;
+        const a=carried[i];if(!a||job?.index===i)continue;
         const p=world.visitors?.[i];
         if(!outside||!p){
           changes.delete(a.id);carried[i]=null;revision++;continue;
@@ -510,6 +535,7 @@
         g.beginPath();g.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)g.lineTo(...pts[j]);
         g.lineWidth=s*width;g.strokeStyle=color;g.stroke();
       }
+      const teal=work&&!work.player;
       const span=held?HALF:.386,grip=held?-.72:-.19,z=held?.99:1.54;
       const w=held?.19:0;
       const foot=point(-.13,0,.17),hand=point(grip,w,z-.24);
@@ -527,20 +553,20 @@
       line(.068,'#ffb347',foot,hand);
       line(.021,'#ffeba0',[foot[0]-s*.021,foot[1]],[hand[0]-s*.021,hand[1]]);
       line(.084,'#1d314f',arms[0],hand,arms[1],arms[0]);
-      line(.049,work?'#14aaa8':'#fa5031',arms[0],hand,arms[1],arms[0]);
+      line(.049,teal?'#14aaa8':'#fa5031',arms[0],hand,arms[1],arms[0]);
       line(.018,'#ffe4ae',...arms);
       const p=point(.065,-span,.025),q=point(.065,span,.025);
       const m=point(-.075,-span*.94,.46),n=point(-.075,span*.94,.46);
-      poly(work?'#13697a':'#a41e30',p,q,n,m);
-      line(.046,work?'#102f52':'#53243b',p,q,n,m,p);
+      poly(teal?'#13697a':'#a41e30',p,q,n,m);
+      line(.046,teal?'#102f52':'#53243b',p,q,n,m,p);
       const enamel=g.createLinearGradient(m[0],m[1],p[0],p[1]);
-      enamel.addColorStop(0,work?'#69fff2':'#ff9950');enamel.addColorStop(.32,work?'#18c2c0':'#ff5423');
-      enamel.addColorStop(.82,work?'#027297':'#d52a17');enamel.addColorStop(1,work?'#144665':'#982044');
+      enamel.addColorStop(0,teal?'#69fff2':'#ff9950');enamel.addColorStop(.32,teal?'#18c2c0':'#ff5423');
+      enamel.addColorStop(.82,teal?'#027297':'#d52a17');enamel.addColorStop(1,teal?'#144665':'#982044');
       poly(enamel,point(.043,-span*.975,.067),point(.043,span*.975,.067),n,m);
-      line(.032,work?'#9cfff6':'#ffa047',m,n);
+      line(.032,teal?'#9cfff6':'#ffa047',m,n);
       for(const t of [-.68,-.34,0,.34,.68]){
-        line(.033,work?'#0a5375':'#ac211e',point(.043,span*t,.09),point(-.052,span*t*.94,.411));
-        line(.014,work?'#55ede6':'#ff9663',point(.043,span*t-.014,.09),point(-.052,span*t*.94-.014,.411));
+        line(.033,teal?'#0a5375':'#ac211e',point(.043,span*t,.09),point(-.052,span*t*.94,.411));
+        line(.014,teal?'#55ede6':'#ff9663',point(.043,span*t-.014,.09),point(-.052,span*t*.94-.014,.411));
       }
       line(.058,'#324260',p,q);line(.029,'#cdf5ff',p,q);
       line(.114,'#36506e',point(-.13,0,.31),point(-.18,0,.49));
@@ -670,13 +696,13 @@
       return ['Snowman base packed','Twig arms in place','Snowman complete!'][m.stage-1];
     }
     function placeLayer(m){
-      // Reserve all three scoops for a neighbor when starting the base.
+      // Reserve all three scoops for an automatic build when starting the base.
       // A player or plow may clear the rest before the head goes on.
-      const cost=m.neighbor?(m.stage?0:costs[0]+costs[1]+costs[2]):costs[m.stage];
+      const cost=(m.neighbor||m.wander)?(m.stage?0:costs[0]+costs[1]+costs[2]):costs[m.stage];
       if(cost&&!snow.pack(m.x,m.y,cost))return false;
       if(!m.stage){
         if(snowmen.length>=32){
-          const oldest=snowmen.findIndex(o=>o.neighbor);
+          const oldest=snowmen.findIndex(o=>o.neighbor||o.wander);
           snowmen.splice(max(0,oldest),1);
         }
         snowmen.push(m);
@@ -694,15 +720,137 @@
       if(!clear)return null;
       const existing=snowmen.find(o=>hypot(x-o.x,y-o.y)<2);
       if(existing)return existing.neighbor&&existing.x===x&&existing.y===y&&existing.stage<3?existing:null;
-      if(snowmen.length>=32||snowmen.filter(o=>o.neighbor).length>=10)return null;
+      if(snowmen.length>=32||snowmen.filter(o=>o.neighbor||o.wander).length>=10)return null;
       return {x,y,stage:0,neighbor:true};
     }
-    function neighborLayer(m){
+    function automaticLayer(m){
       // Check again at placement in case a player built here during the animation.
-      if(!outside||still||!m.neighbor||m.stage>=3)return false;
+      if(!outside||still||(!m.neighbor&&!m.wander)||m.stage>=3)return false;
       if(m.stage===0&&neighborSite(m)?.stage!==0)return false;
       if(m.stage>0&&!snowmen.includes(m))return false;
       return placeLayer(m);
+    }
+    // A Wander stop borrows a real red shovel. The second player walks
+    // alongside the blade and packs the bank while the first holds it up.
+    let job=null,passed=null,cooldown=0,nextWorker=0;
+    const distance=(p,q)=>hypot(p.x-q.x,p.y-q.y);
+    const facing=(x,y)=>abs(x)>abs(y)?(x>0?'se':'nw'):(y>0?'sw':'ne');
+    function clearPath(a,b){
+      const steps=max(1,ceil(distance(a,b)/.09));
+      for(let i=0;i<=steps;i++){
+        const x=a.x+(b.x-a.x)*i/steps,y=a.y+(b.y-a.y)*i/steps;
+        if(!api.streets.sidewalk(x,y,.045)||!world.canOccupy(x,y,.23,'street'))return false;
+      }
+      return true;
+    }
+    function planWork(route,tool){
+      const worker=world.visitors[nextWorker],helper=world.visitors[1-nextWorker];
+      const ahead=route.path?.[0]||worker;
+      const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+      const score=([dx,dy])=>dx*(ahead.x-tool.x)+dy*(ahead.y-tool.y);
+      dirs.sort((a,b)=>score(b)-score(a));
+      for(const run of [3.2,2.4])for(const [dx,dy] of dirs){
+        const site={x:tool.x+dx*(run+1.05),y:tool.y+dy*(run+1.05)};
+        if(!api.streets.sidewalk(site.x,site.y,.2)||neighborSite(site)?.stage!==0)continue;
+        // Approach on separate sides. Leave space for both to step back
+        // past the new solid base without stepping into the road.
+        // Prefer the side that keeps the blade visible in the isometric
+        // view, unless that would have the players walk through each other.
+        const offset=dx*(worker.y-helper.y)-dy*(worker.x-helper.x);
+        const side=abs(offset)>.35?Math.sign(offset):(dx?-1:1);
+        for(const sign of [side,-side]){
+          const nx=-dy*sign,ny=dx*sign;
+          const at=(d,lane)=>({x:tool.x+dx*d+nx*lane,y:tool.y+dy*d+ny*lane});
+          const start=at(0,.54),end=at(run,.54),beside=at(0,-.54),finish=at(run,-.54);
+          if(!clearPath(worker,start)||!clearPath(helper,beside)||
+            !clearPath(start,at(run+REACH,.54))||!clearPath(beside,finish))continue;
+          if(![1,2,run].some(d=>{const p=at(d,.54);return snow.at(p.x,p.y)>.08;}))continue;
+          return {order:route.request,tool,worker,helper,index:nextWorker,dx,dy,nx,ny,run,start,end,beside,finish,
+            site,group:[worker,helper,site],name:'Picking up a shovel',phase:'approach',elapsed:0,cut:0};
+        }
+      }
+      return null;
+    }
+    function finishWork(){
+      if(!job)return null;
+      const {worker,helper,index,tool}=job;
+      for(const p of [worker,helper]){delete p.work;p.moving=false;}
+      if(carried[index]?.id===tool.id){
+        if(job.moved)changes.set(tool.id,tool);
+        else changes.delete(tool.id);
+        carried[index]=null;revision++;
+      }
+      job=null;
+      return null;
+    }
+    function walkTo(p,q,dt,speed){
+      const d=distance(p,q),f=d?min(1,speed*dt/d):1;
+      p.moving=d>.001&&dt>0;
+      if(p.moving)p.facing=facing(q.x-p.x,q.y-p.y);
+      p.x+=(q.x-p.x)*f;p.y+=(q.y-p.y)*f;
+      return f===1;
+    }
+    function wander(dt,route){
+      cooldown=max(0,cooldown-dt);
+      if(!route?.wander||!route.walking||route.crossing||route.waited||route.waypoint?.arrival||
+        !outside||still||world.area!=='street'||!world.together||!api.streets?.sidewalk||
+        (job&&job.order!==route.request))return finishWork();
+      if(!job){
+        const a=world.player,b=world.player2;
+        if(passed&&min(distance(a,passed),distance(b,passed))>4)passed=null;
+        if(cooldown||!dt||carried.some(Boolean)||distance(a,b)>2.65||world.nearbyDoor(a)||world.nearbyDoor(b)||
+          (route.waypoint?.shelter&&distance(a,route.waypoint.point)<3))return null;
+        const tool=nearby(0)||nearby(1);
+        if(!tool||passed?.id===tool.id)return null;
+        passed=tool;
+        if(random()>=.4)return null;
+        job=planWork(route,tool);
+        if(!job)return null;
+        cooldown=90;
+      }
+      const {worker:p,helper:q,index,tool,start,beside,end,finish,dx,dy,nx,ny,run,site}=job;
+      const returning=job.phase==='return';
+      // A neighbor can build in either lane while we're stopped.
+      if(job.revision!==world.snowRevision){
+        if(!clearPath(p,start)||!clearPath(q,beside)||!clearPath(start,end)||!clearPath(beside,finish))return finishWork();
+        job.revision=world.snowRevision;
+      }
+      if(job.phase==='approach'||returning){
+        const here=walkTo(p,start,dt,1.8),together=walkTo(q,beside,dt,1.8);
+        if(returning)p.work={kind:'shovel',player:true,dx:-dx,dy:-dy,lift:.28};
+        if(!here||!together)return job;
+        if(returning||nearby(index)!==tool)return finishWork();
+        job.moved=changes.has(tool.id);
+        if(!toggle(index))return finishWork();
+        nextWorker=1-index;
+        job.phase='push';job.name='Clearing the sidewalk';
+      }
+      if(carried[index]?.id!==tool.id)return finishWork();
+      job.elapsed+=dt;
+      p.x=start.x;p.y=start.y;p.facing=facing(dx,dy);
+      const time=shovelRun(p,job,run,dx,dy,nx,ny);
+      // Let the first stroke get ahead of the helper, who catches up
+      // as the blade lifts away from the bank.
+      if(job.elapsed<1.5||walkTo(q,finish,dt,run/3)){
+        q.moving=false;q.facing=facing(site.x-q.x,site.y-q.y);
+      }
+      if(time<0){p.work.player=true;return job;}
+      p.work={kind:'shovel',player:true,dx:nx,dy:ny,lift:.28};
+      if(!job.snowman){
+        const spot=neighborSite(site);
+        if(spot?.stage===0)job.snowman={...site,stage:0,wander:true};
+      }
+      const m=job.snowman;
+      if(m&&m.stage<3){
+        job.name='Building a snowman';
+        const progress=min(1,time/1.45-m.stage);
+        const length=distance(m,q),u=(m.x-q.x)/length,v=(m.y-q.y)/length;
+        q.work={kind:'pack',dx:u,dy:v,stage:m.stage,progress,lean:(u-v)*.18*(1-progress)};
+        if(progress<1||automaticLayer(m))return job;
+      }else if(m&&time<5.2){delete q.work;return job;}
+      delete q.work;
+      job.name='Returning the shovel';job.phase='return';
+      return job;
     }
     function drawSnowman(m,image){
       const s=getScale()*.78,[u,v]=project(m.x,m.y);
@@ -730,7 +878,7 @@
         list.push({depth:depth(o),draw:()=>draw(o.x,o.y,false,.707,.707)});
       });
       for(let i=0;i<2;i++){
-        const a=carried[i],p=world.visitors[i];if(!a||!p)continue;
+        const a=carried[i],p=world.visitors[i];if(!a||!p||p.work?.kind==='shovel')continue;
         const x=p.x+REACH*a.dx,y=p.y+REACH*a.dy;
         list.push({depth:depth(p)+(a.dx+a.dy>=0?.035:-.035),draw:()=>draw(x,y,true,a.dx,a.dy)});
       }
@@ -748,7 +896,7 @@
       g.restore();
     }
     const api={snow,snowmen,pedestrians,detour,build,buildHint,nearby,actors,toggle,reset,update,boots,
-      sweep,neighborSite,neighborLayer,drawWork,held:i=>!!carried[i],get revision(){return revision;}};
+      sweep,shovelRun,wander,neighborSite,neighborLayer:automaticLayer,drawWork,held:i=>!!carried[i],get revision(){return revision;}};
     return api;
   }
   const api={create,terrain,sites,BASE};

@@ -34,7 +34,7 @@
   function winterWalks(tools,town){
     const walkers=new WeakMap();
     // Seconds on each outward leg pause during the three shovel strokes and assembly.
-    const run=2.4,stroke=1.15,ready=.65,turn=ready+3*stroke,stack=turn+.6,layerTime=1.45;
+    const run=2.4,layerTime=1.45;
     function plan(route,index,end,side){
       const [x,y,u,v]=route,length=Math.hypot(u-x,v-y),dx=(u-x)/length,dy=(v-y)/length;
       const nx=-dy*side,ny=dx*side;
@@ -48,31 +48,13 @@
     function work(w,p,dt){
       const {dx,dy,nx,ny,site,job}=w;
       job.elapsed+=dt;
-      const t=job.elapsed;
-      const strokeTime=Math.max(0,(t-ready)/stroke),i=Math.min(2,Math.floor(strokeTime));
-      const phase=Math.min(1,strokeTime-i),a=Math.min(1,phase/.76);
-      const distance=run*(i+a*a*(3-2*a))/3;
-      // Sample blade travel in world space, including at low frame rates.
-      if(distance-job.cut>=.08||distance>job.cut&&a===1){
-        tools.sweep(p.x+dx*job.cut,p.y+dy*job.cut,dx,dy,distance-job.cut);
-        job.cut=distance;
-      }
-      p.x+=dx*distance;p.y+=dy*distance;
-      p.moving=t>ready&&t<turn&&phase<.76;
-      if(t<stack){
-        const arc=Math.max(0,(t-turn)/(stack-turn))*Math.PI/2;
-        const c=Math.cos(arc),s=Math.sin(arc);
-        const lift=phase>.76?Math.sin((phase-.76)*Math.PI/.24):0;
-        p.work={kind:'shovel',dx:c*dx+s*nx,dy:c*dy+s*ny,
-          lift:.28*(t<ready?1-t/ready:t<turn?lift:s),
-          lean:p.moving?.16*Math.sin(a*Math.PI):0};
-        return;
-      }
+      const stacking=tools.shovelRun(p,job,run,dx,dy,nx,ny);
+      if(stacking<0)return;
       p.facing=nx>0?'se':nx<0?'nw':ny>0?'sw':'ne';
       job.snowman??=tools.neighborSite(site);
       const m=job.snowman;
       if(!m)return finish();
-      const progress=(t-stack)/layerTime-job.layers;
+      const progress=stacking/layerTime-job.layers;
       if(m.stage===3){
         if(progress*layerTime>1.1)finish();
       }else if(progress>=1){
@@ -164,9 +146,9 @@
       return {x:cab.x,y:cab.y,z:.38,zoom:Math.min(2.7,height/365,width/510),offset:.17};
     }
     if(world.venue)return null;
-    if(tour.walk.snowballFight){
-      // Frame the whole exchange instead of looking down the walking route.
-      const group=tour.walk.snowballFight;
+    if(tour.walk.winterActivity){
+      // Keep both players and their activity in view during the stop.
+      const {group}=tour.walk.winterActivity;
       const x=group.reduce((sum,q)=>sum+q.x,0)/group.length;
       const y=group.reduce((sum,q)=>sum+q.y,0)/group.length;
       return {x,y,z:1.55,zoom:Math.max(.52,Math.min(1.42,height/720,width/970)),offset:0};
@@ -196,8 +178,8 @@
         world.venue?.name||world.houseFloor?.name||site.name;
       const leg=street&&tour.walk.waited>0?tour.walk.waypoint:null;
       const transit=leg?.title;
-      const name=tour.walk.snowballFight?'Snowball fight':featured?(featured.shortName||featured.name):
-        transit?(leg.arrival?'Arrived in ':'Waiting for the bus to ')+transit:place;
+      const name=tour.walk.winterActivity?.name||(featured?(featured.shortName||featured.name):
+        transit?(leg.arrival?'Arrived in ':'Waiting for the bus to ')+transit:place);
       const category=featured?[featured.id===day.id?'Game of the day':'Now showing',systemFor(featured.systemId).name,featured.year].filter(Boolean).join('   /   '):
         transit?'Village Transit   /   '+leg.name:world.villageBlock?'Arcade Village':
         street?'Harbor Town':world.venue?'Around Harbor':world.houseFloor?'Console house':$('room-name').textContent;

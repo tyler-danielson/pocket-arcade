@@ -25,7 +25,13 @@ For the local HTML demo, append `?season=winter&weather=snow` to the page addres
 
 On a snowy day, follow the sidewalk from the arcade toward the console house. Look for a neighbor with a teal shovel near the pizza shop. Some walkers pause to clear the sidewalk, pack a snowman in three stages and continue on their way. Fresh snowfall can bring them back to clear the same stretch. The red shovels are always for players.
 
-Neighbors leave your builds alone. They can use up to 10 of the 32 snowman spots. If you fill the town, your next build replaces a neighbor's snowman first. Reduced motion turns off the ambient walkers.
+Neighbors leave your builds alone. Neighbors and Wander players share a limit of 10 automatic builds among the 32 snowman spots. If you fill the town, your next build replaces an automatic snowman first. Reduced motion turns off the ambient walkers.
+
+## Take a shovel break in Wander
+
+When the players pass a red shovel together, they have a 40% chance to stop if there’s fresh snow and enough room for both of them. One clears the sidewalk in three pushes while the other packs the bank into a snowman. They return the shovel to its original spot, resume the same trip and swap jobs next time. At least 90 seconds pass between starts.
+
+The map shows a pause while they work. Walk To, crossings, bus waits and snowball fights take priority. Taking control ends the break immediately. If they left a snowman unfinished, pick up a shovel to finish it. Reduced motion disables these breaks.
 
 ## Join a snowball fight
 
